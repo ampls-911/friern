@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Friern prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,400;1,500&family=IM+Fell+English+SC&display=swap">
+<style>
+/* VOICE: hushed, tender, slow — a storybook whose portrait spills into the page
+   IDEA: the hero is a framed portrait; its leaves and petals fall out over the frame into the site, and the sections below are decorated with living pieces cut from the same film
+   PICTURE: the portrait (sky, white-out, the sleeping elf); below it ivy, a dandelion and a flower bed that move on their own
+   COLOUR and TYPE: parchment, sage, blush, bronze; IM Fell English SC titles, Cormorant italic lines
+   LAYOUT: a one-screen hero; one click plays the reveal, then the page scrolls; then three sections joined by one vine down each side */
+:root{color-scheme:light;--parch:#efe7d6;--parch2:#e4d8bf;--ink:#5b4330;--bronze:#9a7448;--sage:#6f7f55}
+*{box-sizing:border-box;min-width:0}
+html{scrollbar-gutter:stable}
+html,body{margin:0;background:var(--parch);color:var(--ink)}
+body{font:18px/1.6 "Cormorant Garamond",Georgia,serif;overflow-x:clip}
+body.locked{overflow:hidden}
+h2{font:400 clamp(34px,4.6vw,56px)/1.05 "IM Fell English SC",serif;margin:0;text-wrap:balance}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body class="locked">
+
+<style>
+.hero{position:relative;height:100vh;z-index:2}
+.hero::after{content:"";position:absolute;left:3%;right:3%;top:100%;height:110px;pointer-events:none;background:radial-gradient(60% 100% at 50% 0,rgba(70,48,25,.32),rgba(70,48,25,0) 75%)}
+.stage{position:absolute;inset:0;overflow:hidden;background:#e9e6e1}
+.stage.wait{cursor:pointer}
+.pic{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;will-change:transform,opacity,filter}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.white{position:absolute;inset:0;background:radial-gradient(ellipse at center,#fffdf8,#f6f2ea 70%);opacity:0;pointer-events:none}
+.leaves{position:absolute;inset:0;pointer-events:none}
+.leaf{position:absolute;left:0;top:0;will-change:transform,opacity}
+.title{position:absolute;left:0;right:0;top:28%;text-align:center;pointer-events:none}
+.title h1{font:400 clamp(48px,7vw,130px)/1 "IM Fell English SC",serif;margin:0;color:var(--ink);text-shadow:0 0 30px rgba(255,255,255,.95),0 0 60px rgba(255,255,255,.8)}
+.title p{font-style:italic;font-size:clamp(18px,1.8vw,32px);margin:.3em 0 0;text-shadow:0 0 18px #fff,0 0 36px rgba(255,255,255,.9)}
+.border{position:absolute;inset:0;pointer-events:none}
+.border img{width:100%;height:100%;display:block;object-fit:fill;filter:drop-shadow(0 8px 14px rgba(60,40,20,.35))}
+/* the spill: the same falling things, drawn again in front of the frame's lower part and on past the hero */
+
+.garland{position:absolute;left:-2%;width:104%;height:calc(104vw * 560 / 3200);bottom:calc(-104vw * 560 / 3200 * .5);z-index:4;pointer-events:none;
+  background:url(assets/garland.webp) center/100% 100% no-repeat;filter:saturate(.92) brightness(1.03);transform-origin:50% 50%;
+  opacity:0;clip-path:inset(0 100% 0 0);transition:opacity 1.2s ease,clip-path 2.4s cubic-bezier(.2,.7,.2,1)}
+.garland.on{opacity:1;clip-path:inset(-10% -2% -10% 0);animation:garland 9s ease-in-out infinite;--base-anim:garland;--base-dur:9s}
+.tremble{pointer-events:none;animation:tremble 1.1s ease-out forwards!important}
+@keyframes tremble{0%{translate:0 0;opacity:0}12%{translate:var(--tx) -1px;opacity:1}30%{translate:calc(var(--tx) * -.7) .6px}50%{translate:calc(var(--tx) * .4) -.3px}70%{translate:calc(var(--tx) * -.2) 0;opacity:1}100%{translate:0 0;opacity:0}}
+.falling{position:fixed;left:0;top:0;z-index:7;pointer-events:none;will-change:transform,opacity}
+@keyframes garland{0%,100%{transform:translateY(0) rotate(0deg)}50%{transform:translateY(-3px) rotate(-.15deg)}}
+.front{position:absolute;left:0;top:0;width:100%;height:205vh;pointer-events:none;z-index:5;
+  -webkit-mask-image:linear-gradient(to bottom,transparent 0,transparent 70vh,#000 82vh,#000 150vh,transparent 205vh);mask-image:linear-gradient(to bottom,transparent 0,transparent 70vh,#000 82vh,#000 150vh,transparent 205vh)}
+.front canvas{position:absolute;inset:0;width:100%;height:100%}
+.plaque{position:absolute;display:grid;place-items:center;pointer-events:none;z-index:5}
+.plaque svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 6px 10px rgba(60,40,20,.3))}
+.plaque span{position:relative;font:italic 500 clamp(13px,1.3vw,28px)/1.15 "Cormorant Garamond",serif;text-align:center;padding:0 12%;transition:opacity .6s ease}
+</style>
+<header class="hero" id="hero">
+  <div class="stage" id="stage" role="button" tabindex="0" aria-label="Wake the forest">
+    <img class="pic" id="sky" src="assets/sky.webp" alt="">
+    <canvas id="clouds"></canvas>
+    <img class="pic" id="scene" src="assets/elf_scene.webp" alt="" style="opacity:0">
+    <canvas id="motes"></canvas>
+    <canvas id="back"></canvas>
+    <div class="leaves" id="leavesBack"></div>
+    <div class="white" id="white"></div>
+    <div class="title" id="title"><h1>Friern</h1><p>a mystical emporium, carried on the wind</p></div>
+    <div class="border"><img src="assets/border.webp" alt=""></div>
+    <div class="plaque" id="plaque" aria-live="polite" style="z-index:6"><svg viewBox="0 0 500 140" preserveAspectRatio="none"><defs><linearGradient id="pg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3ebdc"/><stop offset="1" stop-color="#e3d5bb"/></linearGradient></defs>
+      <path d="M60 30 Q70 12 92 18 Q200 8 250 22 Q300 8 408 18 Q430 12 440 30 Q462 34 470 52 Q482 70 470 88 Q462 106 440 110 Q430 128 408 122 Q300 132 250 118 Q200 132 92 122 Q70 128 60 110 Q38 106 30 88 Q18 70 30 52 Q38 34 60 30Z" fill="url(#pg)" stroke="#7a5a3a" stroke-width="3"/>
+      <path d="M70 40 Q82 28 100 32 Q200 24 250 34 Q300 24 400 32 Q418 28 430 40 Q450 46 456 62 Q462 70 456 78 Q450 94 430 100 Q418 112 400 108 Q300 116 250 106 Q200 116 100 108 Q82 112 70 100 Q50 94 44 78 Q38 70 44 62 Q50 46 70 40Z" fill="none" stroke="#9a7448" stroke-width="1.5" opacity=".8"/>
+      <path d="M222 12 Q236 -6 250 8 Q264 -6 278 12" fill="none" stroke="#7a5a3a" stroke-width="3"/>
+      <path d="M222 128 Q236 146 250 132 Q264 146 278 128" fill="none" stroke="#7a5a3a" stroke-width="3"/></svg><span id="plaqueText">Scroll gently</span></div>
+  </div>
+  <div class="garland" id="garland" aria-hidden="true"></div>
+  <div class="front" aria-hidden="true"><canvas id="frontc"></canvas><div class="leaves" id="leavesFront"></div></div>
+</header>
+
+<style>
+.gate{position:fixed;inset:0;z-index:20;display:grid;place-items:center;text-align:center;padding:24px;
+  background:radial-gradient(ellipse at center,rgba(250,248,243,.35),rgba(244,240,232,.9) 75%);backdrop-filter:blur(6px);transition:opacity 1.6s ease,visibility 1.6s}
+.gate.gone{opacity:0;visibility:hidden;pointer-events:none}
+.btn{font:400 18px/1 "IM Fell English SC",serif;color:var(--ink);background:linear-gradient(#f4ecdb,#e6d6b5);border:1px solid var(--bronze);border-radius:999px;padding:14px 34px;cursor:pointer;min-height:48px;
+  box-shadow:0 0 0 4px rgba(239,231,214,.9),0 0 0 5px var(--bronze),0 8px 24px rgba(91,67,48,.18);transition:transform .4s ease}
+.btn:hover,.btn:focus-visible{transform:translateY(-2px);outline:none}
+.gate small{display:block;margin-top:1.2em;font-size:15px}
+.sound{position:fixed;z-index:15;top:16px;right:16px;font:400 15px/1 "IM Fell English SC",serif;color:var(--ink);background:rgba(239,231,214,.85);border:1px solid var(--bronze);border-radius:999px;padding:12px 18px;min-height:44px;cursor:pointer;opacity:0;transition:opacity 1s}
+.sound.on{opacity:1}
+</style>
+<section class="gate" id="gate"><div>
+  <button class="btn" id="enter">Enter the sky</button>
+  <small>Sound on · move your cursor through the clouds</small>
+</div></section>
+<button class="sound" id="sound" aria-pressed="true">♪ Sound on</button>
+
+<style>
+.sec{position:relative;padding:clamp(90px,14vh,160px) max(6vw,18px)}
+.relics-sec,.wards-sec{overflow-x:clip}
+.sec .inner{position:relative;z-index:4;max-width:1100px;margin:0 auto}
+.lede{font-style:italic;color:var(--bronze);font-size:clamp(19px,1.6vw,23px);margin:.5em 0 2.2em}
+.grow{opacity:0;transition:opacity 1.6s ease,clip-path 2.4s cubic-bezier(.2,.7,.2,1)}
+.relics-sec{text-align:center;padding-top:clamp(140px,22vh,240px);padding-bottom:clamp(40px,6vh,70px)}
+#sections{position:relative}
+.vines{position:absolute;left:0;right:0;top:-110px;pointer-events:none;z-index:3}
+.vstrip{position:absolute;top:0;height:100%;width:auto;transform-origin:50% 0;filter:blur(.4px) saturate(.92) brightness(1.03);opacity:.95;will-change:clip-path}
+.vstrip.l{left:calc(-1 * clamp(70px,6vw,150px));animation:swayL 9s ease-in-out infinite;--base-anim:swayL;--base-dur:9s}
+.vstrip.r{right:calc(-1 * clamp(70px,6vw,150px));animation:swayR 10s ease-in-out infinite;--base-anim:swayR;--base-dur:10s}
+@media(max-width:760px){.vstrip{opacity:.55}.vstrip.l{left:-140px}.vstrip.r{right:-140px}}
+@keyframes swayL{0%,100%{rotate:-.35deg}50%{rotate:.4deg}}
+@keyframes swayR{0%,100%{rotate:.35deg}50%{rotate:-.4deg}}
+.relics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:28px;text-align:left}
+.relic{padding:22px;background:linear-gradient(#f5eedf,#ebdfc6);border-radius:18px;box-shadow:inset 0 0 0 1px var(--bronze),inset 0 0 0 6px #f5eedf,inset 0 0 0 7px rgba(154,116,72,.5),0 10px 28px rgba(91,67,48,.12);transition:transform .5s ease}
+.relic:hover{transform:translateY(-4px) rotate(-.3deg)}
+.relic svg{display:block;width:100%;height:150px;margin-bottom:12px}
+.relic h3{font:400 23px/1.15 "IM Fell English SC",serif;margin:0}
+.relic p{margin:.35em 0 .9em;font-size:17px}
+.relic .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.relic b{font:500 19px "Cormorant Garamond",serif;white-space:nowrap}
+.relic button{font:400 15px "IM Fell English SC",serif;color:var(--ink);background:none;border:1px solid var(--bronze);border-radius:999px;padding:10px 16px;min-height:44px;cursor:pointer}
+.relic button:hover,.relic button:focus-visible{background:var(--ink);color:var(--parch);outline:none}
+.note{margin:28px 0 0;font-size:15px;color:var(--bronze)}
+</style>
+<canvas id="seeds" class="overlay" aria-hidden="true"></canvas>
+<canvas id="ambient" class="overlay" aria-hidden="true"></canvas>
+<style>.overlay{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}</style>
+<main id="sections">
+<div class="vines" id="vines" aria-hidden="true"></div>
+<section class="sec relics-sec" id="relicsSec">
+    <div class="inner">
+    <h2>The Relics</h2>
+    <p class="lede">Small treasures found where the forest still remembers.</p>
+    <div class="relics" id="relics"></div>
+    <p class="note"><a class="bt" href="#shop">Browse the whole emporium</a></p>
+  </div>
+</section>
+
+<style>
+.wind-sec{min-height:100vh;padding-top:clamp(30px,5vh,60px);padding-bottom:0;display:flex;align-items:center;
+  background:radial-gradient(60% 55% at 26% 42%,rgba(255,246,222,.95),rgba(255,246,222,0) 70%),linear-gradient(var(--parch),#e9dfc8)}
+.meadow{position:absolute;left:0;right:0;bottom:calc(-1 * clamp(90px,10vw,160px));height:clamp(260px,36vw,540px);background:url(assets/meadow.webp) center 40%/100% 100% no-repeat;z-index:5;pointer-events:none;
+  -webkit-mask-image:linear-gradient(to bottom,#000 55%,transparent 100%);mask-image:linear-gradient(to bottom,#000 55%,transparent 100%);
+  transform-origin:50% 100%;animation:meadow 10s ease-in-out infinite}
+@keyframes meadow{0%,100%{transform:skewX(0deg)}50%{transform:skewX(-1deg)}}
+.dl{position:absolute;bottom:clamp(-20px,-1vw,0px);transform-origin:50% 100%;pointer-events:none}
+.dl img{height:100%;display:block}
+.dl.main{left:16%;height:clamp(380px,72vh,720px);z-index:4;animation:dsway 6s ease-in-out infinite}
+.dl.b1{left:4%;height:clamp(220px,44vh,440px);z-index:2;filter:blur(2.5px);opacity:.55;animation:dsway 7.5s ease-in-out -2s infinite;bottom:clamp(10px,3vw,50px)}
+.dl.b2{left:36%;height:clamp(180px,34vh,340px);z-index:2;filter:blur(3.5px);opacity:.42;animation:dsway 8.5s ease-in-out -4s infinite;bottom:clamp(20px,4vw,60px)}
+@keyframes dsway{0%,100%{rotate:-1.6deg}50%{rotate:2deg}}
+.sec .wind-text{position:relative;z-index:4;margin:0 max(3vw,0px) 0 auto;width:min(560px,44%);max-width:none;padding-bottom:clamp(60px,10vw,160px)}
+.wind-text p{font-size:clamp(18px,1.4vw,21px)}
+.hint{font-style:italic;color:var(--bronze);font-size:16px}
+.bfly{position:absolute;left:0;top:0;width:64px;height:56px;z-index:4;pointer-events:none;will-change:transform}
+.bfly .w{transform-box:fill-box;transform-origin:50% 50%;animation:flap .32s ease-in-out infinite alternate}
+@keyframes flap{from{transform:scaleX(1)}to{transform:scaleX(.18)}}
+@media(max-width:760px){.wind-sec{align-items:flex-start;min-height:150vh}.sec .wind-text{width:auto;margin:0;padding-bottom:0}.dl.main{left:auto;right:4%;height:min(52vh,420px)}.dl.b1{left:-6%;height:min(32vh,260px)}.dl.b2{display:none}}
+</style>
+<div class="flourish" aria-hidden="true"><svg viewBox="0 0 420 60" width="420" height="60"><g fill="none" stroke="#9a7448" stroke-width="1.6" stroke-linecap="round">
+  <path d="M210 30 C180 6 150 6 132 22 C118 34 128 50 142 44 C154 38 150 24 138 26"/><path d="M210 30 C240 6 270 6 288 22 C302 34 292 50 278 44 C266 38 270 24 282 26"/>
+  <path d="M132 30 H40 M288 30 H380" opacity=".6"/><path d="M40 30 c-10 -8 -22 -6 -28 0 c6 6 18 8 28 0z M380 30 c10 -8 22 -6 28 0 c-6 6 -18 8 -28 0z" fill="#9a7448" opacity=".7"/>
+  <path d="M210 14 l7 16 -7 16 -7 -16z" fill="#9a7448" stroke="none" opacity=".85"/><circle cx="210" cy="30" r="2.6" fill="#efe7d6" stroke="none"/></g></svg></div>
+<style>.flourish{position:relative;z-index:4;display:grid;place-items:center;padding:6px 0 0}.flourish svg{width:min(420px,70vw);height:auto}</style>
+<section class="sec wind-sec" id="windSec">
+  <div class="dl b1" aria-hidden="true"><img src="assets/dandelion.webp" alt=""></div>
+  <div class="dl b2" aria-hidden="true"><img src="assets/dandelion.webp" alt=""></div>
+  <div class="dl main" id="dand"><img src="assets/dandelion.webp" alt="A dandelion clock, its seeds ready to fly"></div>
+  <div class="meadow" aria-hidden="true"></div>
+  <div class="bfly" id="bf1" aria-hidden="true"></div>
+  <div class="bfly" id="bf2" aria-hidden="true"></div>
+  <div class="inner wind-text">
+    <h2>Carried on the wind</h2>
+    <p class="lede">Every relic arrives the way a seed does: lightly, from somewhere far.</p>
+    <p>Friern is a small emporium of talismans, tonics and tomes, gathered from quiet meadows and wrapped by hand. Nothing is mass-made, and nothing is sent without a note.</p>
+    <p class="hint">Bring your cursor close to the dandelion and blow.</p>
+  </div>
+</section>
+
+<style>
+.wards-sec{text-align:center;padding-bottom:0;padding-top:clamp(160px,20vw,280px);background:linear-gradient(#e6dcc0,#ece3cf 30%)}
+.wards-sec .inner{max-width:760px;padding-bottom:calc(clamp(140px,26vw,500px) + 30px)}
+.wards-sec p{font-size:clamp(18px,1.4vw,21px)}
+.bed{position:absolute;left:0;right:0;bottom:0;height:clamp(140px,26vw,500px);background:url(assets/flowerbed.webp) center/100% 100% no-repeat;z-index:4;
+  -webkit-mask-image:linear-gradient(to right,transparent,#000 9%,#000 91%,transparent),linear-gradient(to bottom,transparent,#000 22%,#000 82%,transparent);-webkit-mask-composite:source-in;
+  mask-image:linear-gradient(to right,transparent,#000 9%,#000 91%,transparent),linear-gradient(to bottom,transparent,#000 22%,#000 82%,transparent);mask-composite:intersect;
+  transform-origin:50% 100%;clip-path:inset(100% 0 0 0);transition:clip-path 2.6s cubic-bezier(.2,.7,.2,1),opacity 1.6s;opacity:0}
+.in .bed{clip-path:inset(0 0 0 0);opacity:1;animation:bed 9s ease-in-out infinite}
+@keyframes bed{0%,100%{transform:skewX(0deg)}50%{transform:skewX(-1.2deg)}}
+footer{position:relative;z-index:6;background:linear-gradient(#ece3cf,var(--parch2));padding:28px max(5vw,16px);text-align:center;font-size:15px;line-height:1.5}
+footer a{color:var(--ink)}
+</style>
+<section class="sec wards-sec" id="wardsSec">
+  <div class="inner">
+    <h2>The old wards</h2>
+    <p class="lede">Every order is read before it leaves the forest.</p>
+    <p>Quiet wards watch each purchase for signs of trickery: a stolen card, an address that does not add up, a hundred orders in a minute. Honest travellers pass without noticing; the rest are held for a closer look. (This is the shop’s AI fraud detection. Place an order to see the wards read it.)</p>
+  </div>
+  <div class="bed" aria-hidden="true"></div>
+</section>
+</main>
+<style>
+/* ===== The rest of the shop: one set of components, the same world as the landing ===== */
+#app{display:none}
+body:not([data-view=home]) #app{display:block}
+body:not([data-view=home]) #hero,body:not([data-view=home]) #sections,body:not([data-view=home]) #seeds{display:none}
+
+/* top bar: appears once you are past the portrait, and on every other page */
+.bar{position:fixed;top:0;left:0;right:0;z-index:12;display:flex;align-items:center;gap:clamp(8px,2vw,28px);
+  padding:8px max(4vw,16px);padding-right:max(4vw,150px);background:rgba(239,231,214,.9);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  border-bottom:1px solid rgba(154,116,72,.35);transform:translateY(-110%);transition:transform .6s ease}
+body.bar-on .bar{transform:none}
+.wordmark{font:400 30px/1 "IM Fell English SC",serif;color:var(--ink);text-decoration:none;white-space:nowrap}
+.nav{display:flex;gap:2px;margin-left:auto;flex-wrap:wrap}
+.nav a{font:400 17px "IM Fell English SC",serif;color:var(--ink);text-decoration:none;padding:10px 14px;min-height:44px;display:inline-flex;align-items:center;gap:6px;border-radius:999px}
+.nav a:hover,.nav a:focus-visible{background:rgba(154,116,72,.14);outline:none}
+.nav a[aria-current=page]{background:rgba(154,116,72,.2)}
+[hidden].count{display:none}
+.count{font:500 14px/1 "Cormorant Garamond",serif;background:var(--bronze);color:#fbf6ea;border-radius:999px;min-width:22px;height:22px;display:inline-grid;place-items:center;padding:0 6px;font-variant-numeric:lining-nums}
+@media(max-width:600px){.bar{padding-right:70px;gap:6px}.wordmark{font-size:22px}.nav{flex-wrap:nowrap}.nav a{padding:10px 7px;font-size:15px;white-space:nowrap}.sound{font-size:0!important;padding:12px 14px!important}.sound::before{content:"♪";font-size:16px}}
+
+/* pages */
+.page{position:relative;min-height:100vh;padding:clamp(110px,15vh,150px) max(6vw,18px) clamp(80px,10vh,120px);overflow-x:clip}
+.wrap{position:relative;z-index:4;max-width:1180px;margin:0 auto}
+.wrap.narrow{max-width:760px}
+.corner{position:absolute;top:-40px;width:clamp(170px,19vw,380px);height:min(115vh,1150px);pointer-events:none;z-index:1;opacity:.9;
+  background:top/100% auto no-repeat;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent);animation:swayL 9s ease-in-out infinite;transform-origin:50% 0}
+.corner.l{left:calc(-1 * clamp(70px,6vw,150px));background-image:url(assets/vine_l.webp)}
+.corner.r{right:calc(-1 * clamp(70px,6vw,150px));background-image:url(assets/vine_r.webp);animation-name:swayR}
+@media(max-width:760px){.corner{opacity:.35}}
+@media(max-width:600px){.corner{display:none}}
+.ptitle{text-align:center;margin-bottom:clamp(26px,4vh,44px)}
+.ptitle h1{font:400 clamp(36px,5vw,56px)/1.05 "IM Fell English SC",serif;margin:0;text-wrap:balance}
+.ptitle .lede{margin:.4em 0 .6em}
+.ptitle .flourish{padding:0}
+.crumb{font-size:16px;margin-bottom:18px}
+.crumb a{color:var(--bronze)}
+h2.sub{font:400 clamp(26px,3vw,34px)/1.1 "IM Fell English SC",serif;margin:0 0 14px}
+.muted{color:#7d6650}
+.demo{font-size:15px;color:var(--bronze);font-style:italic}
+
+/* controls */
+.bt{font:400 16px/1 "IM Fell English SC",serif;color:var(--ink);background:none;border:1px solid var(--bronze);border-radius:999px;padding:13px 22px;min-height:46px;
+  cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;transition:background .3s,color .3s}
+.bt:hover,.bt:focus-visible{background:var(--ink);color:var(--parch);border-color:var(--ink);outline:none}
+.bt.primary{background:var(--ink);color:#fbf6ea;border-color:var(--ink)}
+.bt.primary:hover,.bt.primary:focus-visible{background:#3d2b1f;box-shadow:0 0 0 3px rgba(154,116,72,.35)}
+.bt.wide{width:100%}
+.bt[disabled]{opacity:.45;cursor:not-allowed;background:none;color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:400 16px "IM Fell English SC",serif;color:var(--ink);background:rgba(245,238,223,.7);border:1px solid rgba(154,116,72,.55);border-radius:999px;padding:9px 16px;min-height:42px;cursor:pointer}
+.chip:hover,.chip:focus-visible{border-color:var(--ink);outline:none}
+.chip[aria-pressed=true]{background:var(--ink);color:#fbf6ea;border-color:var(--ink)}
+.field{display:block;margin-bottom:16px}
+.field>span{display:block;font:400 16px "IM Fell English SC",serif;margin-bottom:6px}
+.field input,.field select,.toolbar input,.toolbar select,.qty input{width:100%;font:17px/1.3 "Cormorant Garamond",serif;color:var(--ink);background:#f8f3e8;
+  border:1px solid rgba(154,116,72,.6);border-radius:12px;padding:11px 14px;min-height:46px}
+.field input:focus,.field select:focus,.toolbar input:focus,.toolbar select:focus{outline:2px solid var(--ink);outline-offset:1px;border-color:var(--ink)}
+.field .err{display:block;color:#9b3b2f;font-size:15px;margin-top:4px;min-height:0}
+.row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+@media(max-width:600px){.row2{grid-template-columns:1fr}}
+.card{background:linear-gradient(#f5eedf,#ebdfc6);border-radius:18px;padding:clamp(18px,2.4vw,28px);
+  box-shadow:inset 0 0 0 1px var(--bronze),inset 0 0 0 6px #f5eedf,inset 0 0 0 7px rgba(154,116,72,.5),0 10px 28px rgba(91,67,48,.12)}
+.qty{display:inline-flex;align-items:center;border:1px solid rgba(154,116,72,.6);border-radius:999px;background:#f8f3e8}
+.qty button{width:44px;height:44px;border:0;background:none;font:400 20px "Cormorant Garamond",serif;color:var(--ink);cursor:pointer;border-radius:999px}
+.qty button:hover,.qty button:focus-visible{background:rgba(154,116,72,.16);outline:none}
+.qty output{min-width:34px;text-align:center;font:500 18px "Cormorant Garamond",serif;font-variant-numeric:lining-nums}
+.price{font:500 22px "Cormorant Garamond",serif;font-variant-numeric:lining-nums;white-space:nowrap}
+.num{font-variant-numeric:lining-nums tabular-nums;white-space:nowrap;text-align:right}
+
+/* shop */
+.toolbar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;margin-bottom:26px}
+.toolbar .tools{display:flex;gap:10px;flex-wrap:wrap}
+.toolbar input{width:min(260px,100%)}
+.toolbar select{width:auto}
+.relic{cursor:pointer}
+.relic .cat{font-style:italic;color:var(--bronze);font-size:15px;margin:0}
+.relic .gone{font-style:italic;color:#9b3b2f;font-size:15px}
+.empty{text-align:center;padding:40px 0}
+.empty svg{width:120px;height:120px;opacity:.8}
+
+/* product */
+.prod{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(24px,5vw,64px);align-items:start}
+.plate{aspect-ratio:1;display:grid;place-items:center}
+.plate svg{width:78%;height:78%;animation:float 7s ease-in-out infinite}
+@keyframes float{0%,100%{transform:translateY(0) rotate(-.6deg)}50%{transform:translateY(-6px) rotate(.6deg)}}
+.prod h1{font:400 clamp(34px,4.4vw,52px)/1.05 "IM Fell English SC",serif;margin:.1em 0 .2em}
+.facts{list-style:none;padding:0;margin:18px 0;border-top:1px solid rgba(154,116,72,.3)}
+.facts li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid rgba(154,116,72,.3)}
+.facts b{font:400 16px "IM Fell English SC",serif}
+.buy{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:20px 0 8px}
+.stock{font-style:italic;font-size:16px}
+.stock.low{color:#9b3b2f}
+@media(max-width:760px){.prod{grid-template-columns:1fr}.plate{max-width:420px;margin:0 auto;width:100%}}
+
+/* satchel and checkout */
+.two{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,4fr);gap:clamp(20px,4vw,48px);align-items:start}
+@media(max-width:860px){.two{grid-template-columns:1fr}}
+.line{display:grid;grid-template-columns:84px minmax(0,1fr) auto;gap:16px;align-items:center;padding:16px 0;border-bottom:1px solid rgba(154,116,72,.28)}
+.line svg{width:84px;height:84px;background:#f5eedf;border-radius:14px;box-shadow:inset 0 0 0 1px rgba(154,116,72,.5)}
+.line h3{font:400 21px/1.15 "IM Fell English SC",serif;margin:0}
+.line .acts{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px}
+.link{background:none;border:0;padding:8px 4px;min-height:40px;font:italic 16px "Cormorant Garamond",serif;color:var(--bronze);cursor:pointer;text-decoration:underline}
+.sum dl{display:grid;grid-template-columns:1fr auto;gap:8px 12px;margin:0 0 18px}
+.sum dt{margin:0}.sum dd{margin:0;text-align:right;font-variant-numeric:lining-nums;white-space:nowrap}
+.sum .total{font:400 20px "IM Fell English SC",serif;border-top:1px solid rgba(154,116,72,.4);padding-top:10px}
+.sum .hint{font-size:15px;font-style:italic;color:var(--bronze);margin:0 0 14px}
+.steps{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:-10px 0 28px;font:400 16px "IM Fell English SC",serif;color:var(--bronze)}
+.steps span[aria-current]{color:var(--ink);text-decoration:underline;text-underline-offset:5px}
+fieldset{border:0;padding:0;margin:0 0 22px}
+legend{font:400 22px "IM Fell English SC",serif;margin-bottom:12px}
+.opt{display:flex;gap:12px;align-items:center;padding:12px 14px;border:1px solid rgba(154,116,72,.5);border-radius:12px;margin-bottom:10px;cursor:pointer;background:#f8f3e8}
+.opt input{width:20px;height:20px;accent-color:var(--ink)}
+.opt b{font:400 17px "IM Fell English SC",serif}
+.opt .num{margin-left:auto}
+.paynote{border:1px dashed var(--bronze);border-radius:14px;padding:16px;background:rgba(245,238,223,.6)}
+
+/* the wards' reading */
+.ward{margin-top:18px}
+.meter{height:9px;background:rgba(154,116,72,.18);border-radius:99px;overflow:hidden;margin:8px 0}
+.meter i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#8ea06a,#c9a36a 55%,#b9675f)}
+.reasons{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0;padding:0;list-style:none}
+.reasons li{font-size:15px;border:1px solid rgba(154,116,72,.45);border-radius:999px;padding:3px 10px;background:#f8f3e8}
+.status{display:inline-block;font:400 14px "IM Fell English SC",serif;border-radius:999px;padding:4px 11px;white-space:nowrap}
+.st-received{background:#e6e8d4;color:#4b5a2f}.st-wrapped{background:#efe2c8;color:#6b4e27}.st-shipped{background:#e2dccd;color:#4f4536}
+.st-arrived{background:#dbe5d2;color:#355128}.st-held{background:#f1d9d3;color:#8a3a2e}.st-rejected{background:#e4d6d3;color:#6a3a33}
+
+/* sign in, account */
+.tabs{display:flex;gap:6px;justify-content:center;margin-bottom:22px}
+.or{display:flex;align-items:center;gap:12px;color:var(--bronze);font-style:italic;margin:16px 0}
+.or::before,.or::after{content:"";flex:1;height:1px;background:rgba(154,116,72,.4)}
+.orders details{border-bottom:1px solid rgba(154,116,72,.28);padding:6px 0}
+.orders summary{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;align-items:center;cursor:pointer;padding:12px 4px;min-height:48px;list-style:none}
+.orders summary::-webkit-details-marker{display:none}
+.orders summary b{font:400 19px "IM Fell English SC",serif}
+.orders .inside{padding:4px 4px 16px}
+
+/* warden's desk */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:16px;margin-bottom:22px}
+.kpi .v{font:500 34px/1.1 "Cormorant Garamond",serif;font-variant-numeric:lining-nums}
+.kpi .k{font:400 16px "IM Fell English SC",serif;color:var(--bronze)}
+.kpi .d{font-size:15px;font-style:italic}
+.bars{display:flex;align-items:flex-end;gap:6px;height:160px;padding-top:10px}
+.bars div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;height:100%;min-width:0}
+.bars i{display:block;width:100%;background:linear-gradient(#b08a63,#8a6a45);border-radius:6px 6px 2px 2px}
+.bars i.h{background:linear-gradient(#d9a59a,#b9675f)}
+.bars span{font-size:13px;color:var(--bronze);font-variant-numeric:lining-nums}
+.legend{display:flex;gap:16px;font-size:15px;margin-top:8px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.scroll{overflow-x:auto}
+.ledger{width:100%;border-collapse:collapse;font-size:17px;font-variant-numeric:lining-nums}
+.ledger th{font:400 16px "IM Fell English SC",serif;text-align:left;padding:10px;border-bottom:1px solid var(--bronze);white-space:nowrap}
+.ledger td{padding:12px 10px;border-bottom:1px solid rgba(154,116,72,.25);vertical-align:top}
+.ledger th.num,.ledger td.num{text-align:right}
+.ledger select,.ledger input{font:16px "Cormorant Garamond",serif;color:var(--ink);background:#f8f3e8;border:1px solid rgba(154,116,72,.6);border-radius:10px;padding:8px 10px;min-height:40px}
+.ledger input{width:84px}
+.queue .card{margin-bottom:16px}
+.queue .head{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:baseline;justify-content:space-between}
+.queue h3{font:400 22px "IM Fell English SC",serif;margin:0}
+.queue .acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+
+/* toast */
+.toast{position:fixed;left:50%;bottom:24px;z-index:20;transform:translate(-50%,140%);transition:transform .5s ease;pointer-events:none;
+  background:#f3ebdc;border:1px solid var(--bronze);border-radius:999px;padding:12px 22px;font:italic 18px "Cormorant Garamond",serif;box-shadow:0 10px 30px rgba(60,40,20,.25)}
+.toast.on{transform:translate(-50%,0)}
+footer nav{margin-bottom:10px;display:flex;gap:4px 18px;justify-content:center;flex-wrap:wrap}
+footer nav a{font:400 16px "IM Fell English SC",serif;color:var(--ink);padding:8px 4px}
+</style>
+<header class="bar" id="bar">
+  <a class="wordmark" href="#">Friern</a>
+  <nav class="nav" aria-label="Shop">
+    <a href="#shop" data-nav="shop">Shop</a>
+    <a href="#satchel" data-nav="satchel">Satchel <span class="count" id="count">0</span></a>
+    <a href="#account" data-nav="account" id="navAccount">Sign in</a>
+  </nav>
+</header>
+<main id="app" tabindex="-1"></main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<footer>
+  <nav aria-label="Footer"><a href="#">The landing</a><a href="#shop">The emporium</a><a href="#satchel">Your satchel</a><a href="#account">Your corner</a><a href="#wardens-desk">The warden’s desk (admin)</a></nav>
+  Illustrations by <a href="https://x.com/mikavvvi">@mikavvvi</a>, in loving memory. Music: <a href="https://www.youtube.com/watch?v=evv2ghqBb_E">TOFIE, “Let the Wind Love You Still”</a>. Both used with permission.<br>
+  A non-commercial academic project: nothing here is for sale and no payment is ever taken.
+</footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+if('scrollRestoration' in history) history.scrollRestoration='manual';
+scrollTo(0,0);
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const song=new Audio('assets/song.mp3'); song.loop=true; song.volume=0;
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)), lerp=(a,b,t)=>a+(b-a)*t;
+const ease=x=>{x=clamp(x);return x*x*(3-2*x)}, span=(p,a,b)=>clamp((p-a)/(b-a));
+const glide=x=>-(Math.cos(Math.PI*x)-1)/2;
+
+/* Hero lines on the plaque */
+const lines=['Click to wake the forest','She sleeps where the wind is kind'];
+
+/* Relics */
+const relics=[
+  {n:'Windsong Pendant',d:'A pressed white blossom sealed in glass, on a bronze chain.',p:'48.000 DT',s:'<circle cx="60" cy="72" r="34" fill="#f5eedf" stroke="#9a7448" stroke-width="2"/><path d="M60 38V10M48 14h24" stroke="#9a7448" stroke-width="2" fill="none"/><g fill="#fff" stroke="#e9c9c3">'+[0,72,144,216,288].map(a=>`<ellipse cx="60" cy="60" rx="7" ry="13" transform="rotate(${a} 60 72)"/>`).join('')+'</g><circle cx="60" cy="72" r="5" fill="#e9c9c3"/>'},
+  {n:'Tome of Quiet Meadows',d:'Hand-bound herbarium of forty pressed leaves and their stories.',p:'86.000 DT',s:'<path d="M22 30q38-12 38 6v74q0-16-38-6z M98 30q-38-12-38 6v74q0-16 38-6z" fill="#f5eedf" stroke="#9a7448" stroke-width="2"/><path d="M34 62q10-16 18 0q-8 14-18 0zM70 70q12-18 20 0q-10 14-20 0z" fill="#6f7f55" opacity=".7"/>'},
+  {n:'Dewlight Tonic',d:'A small vial of rosewater and elderflower, for slow evenings.',p:'32.000 DT',s:'<path d="M50 18h20v18l18 30q6 34-28 38q-34-4-28-38l18-30z" fill="#f5eedf" stroke="#9a7448" stroke-width="2"/><path d="M38 78q22 10 44 0q-2 26-22 28q-20-2-22-28z" fill="#e9c9c3" opacity=".8"/><rect x="47" y="10" width="26" height="9" rx="3" fill="#9a7448"/>'}
+];
+$('relics').innerHTML=relics.map(r=>`<article class="relic"><svg viewBox="0 0 120 120" role="img" aria-label="${r.n}">${r.s}</svg><h3>${r.n}</h3><p>${r.d}</p><div class="row"><b>${r.p}</b><button type="button">Add to satchel</button></div></article>`).join('');
+
+/* Sections come to life when they enter the view */
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)e.target.classList.add('in')}),{threshold:.18});
+['relicsSec','windSec','wardsSec'].forEach(id=>io.observe($(id)));
+
+/* Gate and sound */
+let musicOn=true, mode='gate';
+function fadeTo(v){if(v)song.play().catch(()=>{}); const step=()=>{const d=v-song.volume; if(Math.abs(d)<.02){song.volume=v; if(!v)song.pause(); return}
+  song.volume=clamp(song.volume+Math.sign(d)*.02); requestAnimationFrame(step)}; step();}
+$('enter').addEventListener('click',()=>{fadeTo(.7); $('gate').classList.add('gone'); $('sound').classList.add('on'); mode='ready'; $('stage').classList.add('wait'); setTimeout(()=>$('stage').focus({preventScroll:true}),400)});
+$('sound').addEventListener('click',()=>{musicOn=!musicOn; fadeTo(musicOn?.7:0); $('sound').textContent=musicOn?'♪ Sound on':'♪ Sound off'; $('sound').setAttribute('aria-pressed',musicOn)});
+
+/* One vine down each side, from under the portrait to the flower bed. Each is a single composed strip
+   (ivy sprays from 0:27–0:52 of the film along a winding stem), revealed downward as you scroll, so it grows alongside you */
+function buildVines(){const box=$('vines');
+  if(!box.children.length) box.innerHTML='<img class="vstrip l" src="assets/vine_l.webp" alt=""><img class="vstrip r" src="assets/vine_r.webp" alt="">';
+  const top=$('sections').getBoundingClientRect().top+scrollY-110, ward=$('wardsSec'), bed=ward.querySelector('.bed');
+  const end=ward.getBoundingClientRect().top+scrollY+ward.offsetHeight-bed.offsetHeight*.45;
+  box.style.height=(end-top)+'px'; growVines();}
+function growVines(){const box=$('vines'); if(!box.children.length) return;
+  const r=box.getBoundingClientRect(), shown=clamp((innerHeight*1.05-r.top)/r.height);
+  for(const v of box.children) v.style.clipPath=`inset(0 -40% ${((1-shown)*100).toFixed(2)}% -40%)`;}
+addEventListener('scroll',growVines,{passive:true});
+let vineT=0; addEventListener('resize',()=>{clearTimeout(vineT); vineT=setTimeout(buildVines,250)});
+addEventListener('load',buildVines);
+
+/* Touching the ivy: the leaves under the cursor tremble and a few fall */
+const fallen=[]; const pal=[['#3f5a2e','#7d9858'],['#4d6a35','#93ab6a'],['#365028','#6c8a48'],['#cfc8b6','#fbf8f0']];
+function dropLeaf(x,y){if(fallen.length>36) return;
+  const [c1,c2]=pal[Math.random()*pal.length|0], sz=26+Math.random()*26, el=document.createElement('div'); el.className='falling';
+  el.innerHTML=`<svg width="${sz}" height="${sz*.5}" viewBox="0 0 200 100"><defs><linearGradient id="fl${fallen.length}${Date.now()%1000}" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="${c2}"/><stop offset="1" stop-color="${c1}"/></linearGradient></defs><path d="M6 50 C55 -4 150 2 194 50 C150 98 55 104 6 50Z" fill="url(#fl${fallen.length}${Date.now()%1000})"/><path d="M6 50 Q100 44 190 50" stroke="${c1}" stroke-width="4" fill="none" opacity=".6"/></svg>`;
+  document.body.appendChild(el);
+  fallen.push({el,x:x+(Math.random()-.5)*40,y:y+(Math.random()-.5)*20,vx:(Math.random()-.5)*1.2,vy:-.6-Math.random()*.8,ph:Math.random()*6.3,spin:.7+Math.random()*.8,life:0});}
+function moveFallen(t){for(let i=fallen.length-1;i>=0;i--){const f=fallen[i]; f.life++;
+  f.vy=Math.min(f.vy+.05,1.7); f.vx*=.99; f.x+=f.vx+Math.sin(t/500*f.spin+f.ph)*.9; f.y+=f.vy;
+  const a=Math.min(1,f.life/10)*(1-Math.max(0,(f.life-170)/50));
+  if(a<=0||f.y>innerHeight+40){f.el.remove(); fallen.splice(i,1); continue}
+  f.el.style.opacity=a; f.el.style.transform=`translate3d(${f.x}px,${f.y}px,0) rotate(${Math.sin(t/600*f.spin+f.ph)*50+f.ph*30}deg) rotateX(${Math.sin(t/400*f.spin+f.ph)*60}deg)`;}}
+const lastSpot=new WeakMap(); let lastDrop=0, budget=6, budgetReset=0, lastPX=0, lastPY=0;
+/* A soft circle of the strip, copied in place and trembled by a pixel or two: only the leaves under the cursor move */
+function tremble(el,x,y,dir){
+  const now=performance.now(), prev=lastSpot.get(el);
+  if(prev&&now-prev.t<1200&&Math.hypot(x-prev.x,y-prev.y)<140) return;   // the same spot rests between trembles
+  lastSpot.set(el,{t:now,x,y});
+  if(el.parentNode.querySelectorAll('.tremble').length>=3) return;
+  const cs=getComputedStyle(el), r=el.getBoundingClientRect(), c=el.cloneNode(true);
+  c.removeAttribute('id'); c.className=el.classList.contains('garland')?'garland':'vstrip '+(el.classList.contains('l')?'l':'r');
+  c.classList.add('tremble');
+  const lx=(x-r.left)/r.width*el.offsetWidth, ly=(y-r.top)/r.height*el.offsetHeight;
+  const m=`radial-gradient(circle 110px at ${lx}px ${ly}px,#000 35%,transparent 100%)`;
+  Object.assign(c.style,{transform:cs.transform,rotate:cs.rotate,clipPath:cs.clipPath,zIndex:cs.zIndex,opacity:'0',webkitMaskImage:m,maskImage:m});
+  c.style.setProperty('--tx',(dir>=0?1.6:-1.6)+'px');
+  el.after(c); setTimeout(()=>c.remove(),1150);}
+function touchIvy(e){
+  if(calm) return;
+  const moved=Math.hypot(e.clientX-lastPX,e.clientY-lastPY), dir=e.clientX-lastPX; lastPX=e.clientX; lastPY=e.clientY;
+  if(moved<2) return;
+  const els=[...document.querySelectorAll('.vstrip:not(.tremble)'),$('garland')].filter(el=>el&&(!el.classList.contains('garland')||el.classList.contains('on')));
+  for(const el of els){const r=el.getBoundingClientRect();
+    const inside=e.clientX>r.left&&e.clientX<r.right&&e.clientY>r.top&&e.clientY<r.bottom&&(!el.classList.contains('vstrip')||(el.classList.contains('l')?e.clientX<r.left+r.width*.72:e.clientX>r.left+r.width*.28));
+    if(!inside) continue;
+    tremble(el,e.clientX,e.clientY,dir);
+    const now=performance.now();
+    if((budget<=0&&now>budgetReset)||(budget>0&&now-lastDrop>2500)) budget=6;   // 6 leaves, then a 3 s rest
+    if(moved>6&&budget>0&&now-lastDrop>350){lastDrop=now; budget--; if(budget===0) budgetReset=now+3000; dropLeaf(e.clientX,e.clientY)}
+  }}
+addEventListener('pointermove',touchIvy,{passive:true});
+
+/* Sizes */
+const sky=$('sky'), scene=$('scene'), plaque=$('plaque');
+let W=0,H=0,dpr=1,K=1;
+function layout(){W=innerWidth; H=innerHeight; dpr=Math.min(2,devicePixelRatio||1); K=Math.max(W/1920,H/1080);
+  for(const c of [$('clouds'),$('motes'),$('back')]){c.width=W*dpr; c.height=H*dpr}
+  $('frontc').width=W; $('frontc').height=Math.round(H*2.05);
+  
+  const ox=(W-1920*K)/2, oy=(H-1080*K)/2, cx=960*K+ox, cy=890*K+oy, pw=540*K, ph=170*K;
+  Object.assign(plaque.style,{left:(cx-pw/2)+'px',top:(cy-ph/2)+'px',width:pw+'px',height:ph+'px'});
+  for(const c of [$('seeds'),$('ambient')]){c.width=W*dpr; c.height=H*dpr}}
+addEventListener('resize',layout);
+
+function camera(el,z,fx,fy,sx,sy){const s=K*z; let tx=sx-fx*s, ty=sy-fy*s;
+  tx=clamp(tx,W-1920*s,0); ty=clamp(ty,H-1080*s,0); el.style.transform=`translate3d(${tx}px,${ty}px,0) scale(${s})`;}
+
+/* Hero: free scrolling at your own pace. The stage stays pinned while the hero's height scrolls past;
+   the scroll position drives the story, eased so it glides. */
+let p=0, line=-1, woken=false, anim=null;
+function setLine(i){if(i===line)return; line=i; const s=$('plaqueText'); s.style.opacity=0; setTimeout(()=>{s.textContent=lines[i]; s.style.opacity=1},300)}
+/* One click plays the reveal (sky, white-out, the elf); after it, the page scrolls normally */
+function wake(){if(woken||mode!=='ready')return; woken=true; $('stage').classList.remove('wait'); $('stage').removeAttribute('role'); $('stage').removeAttribute('tabindex');
+  anim={t0:performance.now(),ms:calm?1:4200};}
+$('stage').addEventListener('click',wake);
+$('stage').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();wake()}});
+
+/* Pointer (in page coordinates too, for the dandelion) */
+let mx=-9999,my=-9999;
+addEventListener('pointermove',e=>{mx=e.clientX;my=e.clientY},{passive:true});
+document.addEventListener('pointerleave',()=>{mx=my=-9999});
+
+/* Cloud puffs */
+const puffs=Array.from({length:16},()=>({x:Math.random(),y:.1+Math.random()*.8,r:.08+Math.random()*.12,vx:.00004+Math.random()*.00008,
+  blobs:Array.from({length:6},()=>[(Math.random()-.5)*1.4,(Math.random()-.5)*.6,.45+Math.random()*.55]),dx:0,dy:0}));
+
+/* Leaves: white and green, falling behind the frame */
+const shades=[['#3f5a2e','#7d9858'],['#4d6a35','#93ab6a'],['#365028','#6c8a48'],['#d9d4c4','#fbf8f0'],['#cfc8b6','#f7f3ea']];
+const leaves=[];
+for(let i=0;i<16;i++){const near=i<2, [c1,c2]=shades[i%5], size=near?130+Math.random()*70:44+Math.random()*44;
+  const svg=`<svg width="${size}" height="${size*.5}" viewBox="0 0 200 100" style="display:block;filter:${near?'blur(5px)':'blur(.3px)'};opacity:${near?.85:.95}"><defs><linearGradient id="LG${i}" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="${c2}"/><stop offset="1" stop-color="${c1}"/></linearGradient></defs><path d="M6 50 C55 -4 150 2 194 50 C150 98 55 104 6 50Z" fill="url(#LG${i})"/><path d="M6 50 Q100 44 190 50" stroke="${c1}" stroke-width="3" fill="none" opacity=".6"/></svg>`;
+  const a=document.createElement('div'), b=document.createElement('div'); a.className=b.className='leaf'; a.innerHTML=b.innerHTML=svg;
+  $('leavesBack').appendChild(a); $('leavesFront').appendChild(b);
+  leaves.push({els:[a,b],x:Math.random(),y:Math.random()*2,vx:.00025+Math.random()*.0004,vy:.0005+Math.random()*.0005,ph:Math.random()*6.3,spin:.6+Math.random()*.9});}
+
+/* Petals (they fall through 1.35 screens, so some drift on past the portrait) and motes */
+const bc=$('back').getContext('2d'), mc=$('motes').getContext('2d'), cc=$('clouds').getContext('2d');
+const petals=Array.from({length:90},()=>({x:Math.random(),y:Math.random()*2.05,z:Math.random(),a:Math.random()*6.3,sw:Math.random()*6.3,tint:Math.random()<.3,dx:0,dy:0}));
+const motes=Array.from({length:36},()=>({x:Math.random(),y:Math.random(),r:1+Math.random()*2.5,ph:Math.random()*6.3,sp:.00015+Math.random()*.0003}));
+function petal(ctx,q,X,Y,k){const r=(4+q.z*q.z*16)*k; ctx.save(); ctx.translate(X,Y); ctx.rotate(q.a+q.dx*.02); ctx.scale(Math.cos(q.sw*1.7),.6);
+  const col=q.tint?'246,222,218':'255,253,247', g=ctx.createRadialGradient(0,0,0,0,0,r);
+  g.addColorStop(0,`rgba(${col},.95)`); g.addColorStop(.7,`rgba(${col},.85)`); g.addColorStop(1,`rgba(${col},0)`);
+  ctx.fillStyle=g; ctx.beginPath(); ctx.ellipse(0,0,r,r*.62,0,0,6.3); ctx.fill(); ctx.restore();}
+
+/* Dandelion seeds: kept in page coordinates and drawn on a whole-window layer, so they can float anywhere */
+const seeds=[], sx=$('seeds').getContext('2d');
+function headPos(){const d=$('dand').getBoundingClientRect(); return {x:d.left+d.width*.5, y:d.top+d.height*.23, r:d.height*.2}}
+function seedFrom(burst){const h=headPos(), ang=Math.random()*6.3, rr=Math.random()*h.r;
+  seeds.push({x:h.x+Math.cos(ang)*rr, y:h.y+Math.sin(ang)*rr*.9+scrollY, vx:(burst?1.2:.35)+Math.random()*(burst?2.2:.5), vy:-(burst?.6:.15)-Math.random()*(burst?1.2:.3), life:0, rot:Math.random()*6.3, size:.8+Math.random()*.6});}
+let lastSeed=0;
+function drawSeeds(t){
+  sx.clearRect(0,0,W*dpr,H*dpr);
+  const sec=$('windSec').getBoundingClientRect(), near=sec.top<H*1.2&&sec.bottom>-H*.2;
+  if(near){
+    if(t-lastSeed>850&&seeds.length<80){seedFrom(false); lastSeed=t}
+    const h=headPos(); if(Math.hypot(mx-h.x,my-h.y)<h.r*1.5&&seeds.length<220) for(let i=0;i<3;i++) seedFrom(true);}
+  for(let i=seeds.length-1;i>=0;i--){const s=seeds[i]; s.life++; s.x+=s.vx+Math.sin((t/700)+i)*.3; s.y+=s.vy+Math.sin(t/900+i*2)*.25; s.vx*=.996; s.vy=s.vy*.996-.002; s.rot+=.01;
+    const a=Math.min(1,s.life/30)*(1-Math.max(0,(s.life-600)/160)), Y=s.y-scrollY;
+    if(a<=0||s.x>W+60){seeds.splice(i,1);continue}
+    if(Y<-40||Y>H+40) continue;
+    sx.save(); sx.translate(s.x*dpr,Y*dpr); sx.rotate(s.rot); sx.scale(s.size*dpr,s.size*dpr); sx.globalAlpha=a;
+    sx.strokeStyle='rgba(120,95,70,.75)'; sx.lineWidth=1; sx.beginPath(); sx.moveTo(0,0); sx.lineTo(0,14); sx.stroke();
+    sx.strokeStyle='rgba(255,253,246,.95)'; sx.lineWidth=.8; sx.beginPath();
+    for(let k=0;k<9;k++){const an=-Math.PI/2+(k-4)*.32; sx.moveTo(0,0); sx.lineTo(Math.cos(an)*12,Math.sin(an)*12)} sx.stroke();
+    sx.fillStyle='rgba(110,80,60,.8)'; sx.beginPath(); sx.ellipse(0,15,1.3,2.6,0,0,6.3); sx.fill(); sx.restore();}}
+
+/* Butterflies ("a bird, a butterfly"): pale wings that flap, wandering around the dandelions */
+const bfSvg=(c1,c2)=>`<svg viewBox="0 0 46 40" width="64" height="56"><g class="w"><path d="M23 20 C14 2 2 4 4 14 C6 22 16 22 23 21Z" fill="${c1}" stroke="#9a7448" stroke-width=".7"/><path d="M23 21 C14 24 6 32 11 37 C16 40 21 30 23 22Z" fill="${c2}" stroke="#9a7448" stroke-width=".7"/><path d="M23 20 C32 2 44 4 42 14 C40 22 30 22 23 21Z" fill="${c1}" stroke="#9a7448" stroke-width=".7"/><path d="M23 21 C32 24 40 32 35 37 C30 40 25 30 23 22Z" fill="${c2}" stroke="#9a7448" stroke-width=".7"/></g><path d="M23 12 L23 30" stroke="#5b4330" stroke-width="1.6" stroke-linecap="round"/><path d="M23 13 q-3 -5 -6 -6 M23 13 q3 -5 6 -6" stroke="#5b4330" stroke-width=".7" fill="none"/></svg>`;
+$('bf1').innerHTML=bfSvg('#fbf6ea','#f2dcd6'); $('bf2').innerHTML=bfSvg('#f7f3e6','#e3ead6');
+const bflies=[{el:$('bf1'),ph:0,sp:1,lx:0,ly:0},{el:$('bf2'),ph:2.4,sp:.8,lx:0,ly:0}];
+function moveButterflies(t){const sec=$('windSec'); if(sec.getBoundingClientRect().bottom<0) return;
+  const w=sec.offsetWidth, h=sec.offsetHeight;
+  for(const b of bflies){const k=t/1000*b.sp+b.ph;
+    const x=w*(.3+.22*Math.sin(k*.37)+.08*Math.sin(k*1.3)), y=h*(.38+.16*Math.sin(k*.53+1)+.05*Math.sin(k*2.1));
+    const ang=Math.atan2(y-b.ly,x-b.lx); b.lx=x; b.ly=y;
+    b.el.style.transform=`translate3d(${x}px,${y}px,0) rotate(${Math.sin(ang)*14}deg) scale(${.85+.15*Math.sin(k)})`;}}
+
+/* The page's own drifting leaves and petals: once the portrait's spill has faded, a few keep falling through every section */
+const ac=$('ambient').getContext('2d');
+const amb=Array.from({length:22},(_,i)=>({x:Math.random(),y:Math.random(),leaf:i<10,green:i%3!==0,z:.4+Math.random()*.6,ph:Math.random()*6.3,spin:.6+Math.random()*.8,vy:.0005+Math.random()*.0006}));
+function drawAmbient(t){
+  ac.clearRect(0,0,W*dpr,H*dpr);
+  const hb=$('hero').offsetHeight, a=view==='home'?ease(span(scrollY,hb+H*.3,hb+H*1)):.55; if(a<=0) return;
+  for(const q of amb){q.y+=q.vy; q.x+=.0002+Math.sin(t/1600*q.spin+q.ph)*.0005; if(q.y>1.08){q.y=-.08; q.x=Math.random()}
+    const X=q.x*W*dpr, Y=q.y*H*dpr, s=q.z*dpr, flip=Math.cos(t/800*q.spin+q.ph);
+    ac.save(); ac.translate(X,Y); ac.rotate(Math.sin(t/1200*q.spin+q.ph)*.9+q.ph); ac.scale(flip,1); ac.globalAlpha=a*(.55+.4*q.z);
+    if(q.leaf){const L=26*s, g=ac.createLinearGradient(-L,0,L,0);
+      if(q.green){g.addColorStop(0,'#7d9858'); g.addColorStop(1,'#3f5a2e')} else {g.addColorStop(0,'#fbf8f0'); g.addColorStop(1,'#d9d4c4')}
+      ac.fillStyle=g; ac.beginPath(); ac.moveTo(-L,0); ac.bezierCurveTo(-L*.4,-L*.55,L*.5,-L*.5,L,0); ac.bezierCurveTo(L*.5,L*.5,-L*.4,L*.55,-L,0); ac.fill();
+      ac.strokeStyle=q.green?'rgba(47,69,34,.5)':'rgba(150,140,120,.45)'; ac.lineWidth=1.2*s; ac.beginPath(); ac.moveTo(-L,0); ac.lineTo(L*.9,0); ac.stroke();}
+    else {const r=9*s, g=ac.createRadialGradient(0,0,0,0,0,r); g.addColorStop(0,'rgba(255,253,247,.95)'); g.addColorStop(1,'rgba(255,253,247,0)'); ac.fillStyle=g; ac.beginPath(); ac.ellipse(0,0,r,r*.6,0,0,6.3); ac.fill()}
+    ac.restore();}}
+
+function frame(t){
+  if(anim){const k=clamp((performance.now()-anim.t0)/anim.ms); p=.5*glide(k); if(k>.6) setLine(1); if(k>.75) $('garland').classList.add('on'); if(k>=1){anim=null; p=.5; mode='page'; document.body.classList.remove('locked')}}
+  if(mode!=='page'&&scrollY>2) scrollTo(0,0);
+  const heroVisible=view==='home'&&scrollY<$('hero').offsetHeight+innerHeight*1.1;
+  document.body.classList.toggle('bar-on',view!=='home'||(mode==='page'&&scrollY>innerHeight*.6));
+
+  if(heroVisible){
+    // sky (video 60.5–63.3 s): gentle push-in while the light burns the clouds out to white
+    const burn=ease(span(p,.02,.17));
+    camera(sky,1.06+burn*.12,960+Math.sin(t/14000)*60,520,W/2,H/2);
+    sky.style.filter=`brightness(${1+burn*.55}) saturate(${1-burn*.6})`;
+    sky.style.opacity=1-ease(span(p,.15,.19));
+    $('title').style.opacity=1-ease(span(p,0,.05)); $('title').style.transform=`translateY(${-ease(span(p,0,.08))*60}px)`;
+    cc.clearRect(0,0,W*dpr,H*dpr);
+    const ca=1-ease(span(p,.01,.08));
+    if(ca>0) for(const c of puffs){c.x+=c.vx; if(c.x>1.3)c.x=-.3;
+      let X=c.x*W, Y=c.y*H; const ddx=X-mx, ddy=Y-my, d=Math.hypot(ddx,ddy)||1, R=Math.min(W,H)*.35;
+      if(d<R){const f=(1-d/R)*90; c.dx+=(ddx/d*f-c.dx)*.06; c.dy+=(ddy/d*f-c.dy)*.06}else{c.dx*=.96;c.dy*=.96}
+      X+=c.dx; Y+=c.dy; const r=c.r*Math.min(W,H);
+      for(const [bx,by,bs] of c.blobs){const x=(X+bx*r)*dpr, y=(Y+by*r)*dpr, rr=r*bs*dpr, g=cc.createRadialGradient(x,y,0,x,y,rr);
+        g.addColorStop(0,`rgba(255,255,255,${.55*ca})`); g.addColorStop(1,'rgba(255,255,255,0)'); cc.fillStyle=g; cc.beginPath(); cc.arc(x,y,rr,0,6.3); cc.fill()}}
+    $('white').style.opacity=ease(span(p,.08,.16))*(1-ease(span(p,.18,.3)));
+
+    // the elf (video 63.3 s): emerges wide from the white, then settles
+    const show=ease(span(p,.16,.26)), u=ease(span(p,.16,.5));
+    scene.style.opacity=show; scene.style.filter=`brightness(${1+(1-show)*.35})`;
+    camera(scene,lerp(1.07,1,u)+Math.sin(t/2100)*.004,960,540,W/2,H/2+Math.sin(t/2900)*3);
+
+    // leaves, in both layers
+    const la=ease(span(p,.24,.4));
+    for(const L of leaves){L.x+=L.vx; L.y+=L.vy; if(L.x>1.15||L.y>2.05){L.x=-.15+Math.random()*.6; L.y=-.15}
+      const sw=Math.sin(t/900*L.spin+L.ph), x=L.x*W+sw*40, y=L.y*H+Math.cos(t/1300*L.spin+L.ph)*18;
+      const tr=`translate3d(${x}px,${y}px,0) rotate(${sw*35+L.ph*20}deg) rotateX(${Math.sin(t/700*L.spin+L.ph)*65}deg) rotateY(${Math.cos(t/1100*L.spin)*40}deg)`;
+      for(const el of L.els){el.style.transform=tr; el.style.opacity=la}}
+
+    // petals: drawn once into the spill canvas (1.35 screens tall), and the top screen copied behind the frame
+    const n=Math.round(90*ease(span(p,.2,.36)));
+    const fcx=$('frontc').getContext('2d'); fcx.clearRect(0,0,W,H*2.05);
+    for(let i=0;i<n;i++){const q=petals[i]; q.sw+=.015; q.a+=.012; q.y+=.0006+q.z*.0012; q.x+=.0003+Math.sin(q.sw)*.0006;
+      if(q.y>2.05){q.y=-.05;q.x=Math.random()*1.1-.1}
+      let X=q.x*W, Y=q.y*H; const ddx=X-mx, ddy=Y-my+scrollY*0, d=Math.hypot(ddx,ddy)||1;
+      if(d<140){q.dx+=ddx/d*(140-d)*.08; q.dy+=ddy/d*(140-d)*.08} q.dx*=.93; q.dy*=.93;
+      petal(fcx,q,X+q.dx,Y+q.dy,1)}
+    bc.clearRect(0,0,W*dpr,H*dpr); bc.drawImage($('frontc'),0,0,W,H,0,0,W*dpr,H*dpr);
+
+    mc.clearRect(0,0,W*dpr,H*dpr);
+    if(show>0) for(const m of motes){m.y-=m.sp; if(m.y<-.05){m.y=1.05;m.x=Math.random()}
+      const a=(.3+.35*Math.sin(t/600+m.ph))*show, X=(m.x+Math.sin(t/3000+m.ph)*.01)*W*dpr, Y=m.y*H*dpr, r=m.r*dpr*4, g=mc.createRadialGradient(X,Y,0,X,Y,r);
+      g.addColorStop(0,`rgba(255,248,220,${a})`); g.addColorStop(1,'rgba(255,248,220,0)'); mc.fillStyle=g; mc.beginPath(); mc.arc(X,Y,r,0,6.3); mc.fill()}
+  }
+  if(!calm){if(view==='home'){drawSeeds(t); moveButterflies(t)} drawAmbient(t); moveFallen(t)}
+  requestAnimationFrame(frame);
+}
+
+/* ===================== The shop: pages, satchel, checkout, account, warden's desk =====================
+   Everything here is sample data kept in this browser. Nothing is sent anywhere. */
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const dt=n=>n.toFixed(3)+' DT';
+const store={get(k,d){try{const v=localStorage.getItem('friern:'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('friern:'+k,JSON.stringify(v))}catch(e){}}};
+const flourish=document.querySelector('.flourish').innerHTML;
+
+const ray=(r)=>Array.from({length:16},(_,i)=>{const a=i/16*6.283;return `<line x1="60" y1="64" x2="${(60+Math.cos(a)*r).toFixed(1)}" y2="${(64+Math.sin(a)*r).toFixed(1)}"/>`}).join('');
+const CATALOG=[
+ {id:'windsong-pendant',n:'Windsong Pendant',c:'Talismans',p:48,stock:7,d:'A pressed white blossom sealed in glass, on a bronze chain.',
+  story:'Each blossom is gathered on the first windy morning of spring, pressed for a season, then sealed in clear glass so it never fades. It is worn for journeys, and for remembering someone far away.',
+  facts:[['Material','Bronze, glass, pressed blossom'],['Chain','45 cm'],['Made by hand','In small batches']],
+  s:'<circle cx="60" cy="72" r="34" fill="#f5eedf" stroke="#9a7448" stroke-width="2"/><path d="M60 38V10M48 14h24" stroke="#9a7448" stroke-width="2" fill="none"/><g fill="#fff" stroke="#e9c9c3">'+[0,72,144,216,288].map(a=>`<ellipse cx="60" cy="60" rx="7" ry="13" transform="rotate(${a} 60 72)"/>`).join('')+'</g><circle cx="60" cy="72" r="5" fill="#e9c9c3"/>'},
+ {id:'tome-of-quiet-meadows',n:'Tome of Quiet Meadows',c:'Tomes',p:86,stock:3,d:'Hand-bound herbarium of forty pressed leaves and their stories.',
+  story:'Forty leaves from forty meadows, each pressed beside a page of the tale of where it was found. Bound in linen with a sewn spine that opens flat.',
+  facts:[['Pages','96, cotton paper'],['Size','16 × 22 cm'],['Binding','Linen, hand-sewn']],
+  s:'<path d="M22 30q38-12 38 6v74q0-16-38-6z M98 30q-38-12-38 6v74q0-16 38-6z" fill="#f5eedf" stroke="#9a7448" stroke-width="2"/><path d="M34 62q10-16 18 0q-8 14-18 0zM70 70q12-18 20 0q-10 14-20 0z" fill="#6f7f55" opacity=".7"/>'},
+ {id:'dewlight-tonic',n:'Dewlight Tonic',c:'Tonics',p:32,stock:12,d:'A small vial of rosewater and elderflower, for slow evenings.',
+  story:'Rosewater, elderflower and a breath of lemon balm, distilled slowly. A few drops in water at dusk, when the day has been long.',
+  facts:[['Volume','50 ml'],['Ingredients','Rose, elderflower, lemon balm'],['Keeps','12 months, away from light']],
+  s:'<path d="M50 18h20v18l18 30q6 34-28 38q-34-4-28-38l18-30z" fill="#f5eedf" stroke="#9a7448" stroke-width="2"/><path d="M38 78q22 10 44 0q-2 26-22 28q-20-2-22-28z" fill="#e9c9c3" opacity=".8"/><rect x="47" y="10" width="26" height="9" rx="3" fill="#9a7448"/>'},
+ {id:'moss-lantern',n:'Moss Lantern',c:'Trinkets',p:64,stock:5,d:'A small glass lantern with a bed of living moss and a beeswax candle.',
+  story:'A little lantern for a windowsill: a bed of cushion moss that only needs a mist of water each week, and a beeswax candle that smells faintly of honey.',
+  facts:[['Height','18 cm'],['Glass','Hand-blown'],['Candle','Beeswax, 10 hours']],
+  s:'<path d="M44 34h32l6 10v52H38V44z" fill="#f5eedf" stroke="#9a7448" stroke-width="2"/><path d="M52 34v-8h16v8" fill="none" stroke="#9a7448" stroke-width="2"/><path d="M56 22q4-8 8 0" fill="none" stroke="#9a7448" stroke-width="2"/><line x1="38" y1="44" x2="82" y2="44" stroke="#9a7448" stroke-width="2"/><path d="M40 96q20-14 40 0z" fill="#6f7f55" opacity=".75"/><path d="M60 58q6 8 0 15q-6-7 0-15z" fill="#e8b866"/>'},
+ {id:'wrens-quill',n:'Wren’s Quill',c:'Trinkets',p:28,stock:9,d:'A writing quill with a fallen wren feather and a bronze nib.',
+  story:'Only feathers that have fallen on their own are used. The bronze nib fits any ink pot, and writes best on slow letters.',
+  facts:[['Length','24 cm'],['Nib','Bronze, steel tip'],['Feather','Naturally fallen']],
+  s:'<path d="M30 100 C50 70 70 40 96 18 C92 40 78 62 46 88z" fill="#f5eedf" stroke="#9a7448" stroke-width="2"/><path d="M30 100 L96 18" stroke="#9a7448" stroke-width="1.2"/><path d="M58 70l-10-4M66 60l-10-5M74 50l-10-5M82 40l-9-5" stroke="#b08a63" stroke-width="1.2"/><path d="M26 104l6-8 4 3z" fill="#9a7448"/>'},
+ {id:'thistle-ward-charm',n:'Thistle Ward Charm',c:'Talismans',p:36,stock:2,d:'A pewter thistle on a green silk cord, a small ward for doorways.',
+  story:'The thistle has always been a guardian: it asks politely before it lets anyone near. Hang it by a door, or on the strap of a bag you travel with.',
+  facts:[['Material','Pewter, silk'],['Charm','4 cm'],['Cord','30 cm, knotted']],
+  s:'<circle cx="60" cy="18" r="5" fill="none" stroke="#9a7448" stroke-width="2"/><path d="M60 23v20" stroke="#6f7f55" stroke-width="2"/><path d="M60 100V64" stroke="#6f7f55" stroke-width="3"/><path d="M44 66q16-18 32 0q-16 8-32 0z" fill="#6f7f55" opacity=".8"/><ellipse cx="60" cy="46" rx="13" ry="11" fill="#d9b3c2" opacity=".6"/><path d="M60 64 C46 58 46 44 52 38 M60 64 C74 58 74 44 68 38 M60 64V36" stroke="#b9879b" stroke-width="2.2" fill="none"/><path d="M48 86q12-8 12 4M72 86q-12-8-12 4" stroke="#6f7f55" stroke-width="2" fill="none"/>'},
+ {id:'starfall-tisane',n:'Starfall Tisane',c:'Tonics',p:22,stock:20,d:'A tin of chamomile, linden and lavender for the hour before sleep.',
+  story:'Gathered in early summer and dried in the shade. Steep a spoonful for five minutes, and drink it while the house goes quiet.',
+  facts:[['Weight','60 g, about 30 cups'],['Blend','Chamomile, linden, lavender'],['Tin','Reusable']],
+  s:'<rect x="36" y="38" width="48" height="62" rx="6" fill="#f5eedf" stroke="#9a7448" stroke-width="2"/><rect x="33" y="30" width="54" height="12" rx="4" fill="#e7d9bd" stroke="#9a7448" stroke-width="2"/><g fill="#9a7448">'+[[46,52],[72,50],[52,90],[74,88],[60,48]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="1.8"/>`).join('')+'</g><circle cx="60" cy="72" r="13" fill="none" stroke="#6f7f55" stroke-width="1.6"/><path d="M53 72q7-9 14 0q-7 6-14 0z" fill="#6f7f55" opacity=".7"/>'},
+ {id:'atlas-of-wandering-winds',n:'Atlas of Wandering Winds',c:'Tomes',p:112,stock:1,d:'Hand-drawn maps of where the old winds are said to travel.',
+  story:'Twelve folded maps, each drawn in sepia ink, tracing the paths of winds named in old songs. The last one is left blank, for the wind you find yourself.',
+  facts:[['Maps','12, folded'],['Size','24 × 30 cm'],['Edition','Numbered, 40 copies']],
+  s:'<rect x="26" y="28" width="68" height="74" rx="4" fill="#e7d9bd" stroke="#9a7448" stroke-width="2"/><rect x="32" y="28" width="62" height="70" rx="3" fill="#f5eedf" stroke="#9a7448" stroke-width="1.5"/><circle cx="63" cy="62" r="18" fill="none" stroke="#9a7448" stroke-width="1.6"/><path d="M63 40v44M41 62h44M50 49l26 26M76 49L50 75" stroke="#9a7448" stroke-width=".9" opacity=".7"/><path d="M63 48l4 14-4 14-4-14z" fill="#b9879b"/>'},
+ {id:'dandelion-locket',n:'Dandelion Locket',c:'Talismans',p:54,stock:0,d:'A glass locket holding three dandelion seeds, for one wish each.',
+  story:'Three seeds caught mid-flight, kept for the days a wish is needed. Open the locket and let one go.',
+  facts:[['Material','Bronze, glass'],['Locket','3 cm'],['Seeds','Three, real']],
+  s:'<path d="M60 10v20" stroke="#9a7448" stroke-width="2"/><circle cx="60" cy="64" r="34" fill="#f5eedf" stroke="#9a7448" stroke-width="2"/><circle cx="60" cy="64" r="27" fill="none" stroke="#9a7448" stroke-width="1" opacity=".6"/><g stroke="#c9bfa8" stroke-width="1">'+ray(18)+'</g><circle cx="60" cy="64" r="3" fill="#9a7448"/>'}
+];
+const byId=id=>CATALOG.find(r=>r.id===id);
+const CATS=['All','Talismans','Tonics','Tomes','Trinkets'];
+const SHIP={standard:{n:'Carried by post',d:'4 to 6 days',p:7},courier:{n:'Carried by courier',d:'1 to 2 days',p:12}};
+const FREE=150;
+
+/* state */
+let satchel=store.get('satchel',{}), traveller=store.get('traveller',null), myOrders=store.get('orders',[]);
+let shopCat='All', shopSort='featured', shopQ='', deskTab='overview', authTab='in';
+const saveAll=()=>{store.set('satchel',satchel); store.set('traveller',traveller); store.set('orders',myOrders)};
+const count=()=>Object.values(satchel).reduce((a,b)=>a+b,0);
+function bagLines(){return Object.entries(satchel).map(([id,q])=>({r:byId(id),q})).filter(l=>l.r)}
+function totals(ship='standard'){const sub=bagLines().reduce((a,l)=>a+l.r.p*l.q,0), s=sub===0||sub>=FREE?0:SHIP[ship].p; return {sub,ship:s,total:sub+s}}
+function addToSatchel(id,q=1){const r=byId(id); if(!r||r.stock===0) return;
+  satchel[id]=Math.min(r.stock,(satchel[id]||0)+q); saveAll(); refreshBar(); toast(`${r.n} is in your satchel`)}
+let toastT=0; function toast(msg){const t=$('toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('on'),2200)}
+
+/* the wards' reading: a simplified, explainable stand-in for the real fraud model */
+const DISPOSABLE=['mailinator.com','tempmail.com','10minutemail.com','guerrillamail.com','yopmail.com'];
+function readWards(o){let s=.05; const why=[];
+  if(o.total>250){s+=.22; why.push('Unusually large order')}
+  if(DISPOSABLE.includes((o.email.split('@')[1]||'').toLowerCase())){s+=.4; why.push('Disposable email address')}
+  if(o.items.some(i=>i.q>=4)){s+=.18; why.push('Many copies of one relic')}
+  if(!/^\d{4}$/.test(o.postal)){s+=.2; why.push('Postal code is not a Tunisian code')}
+  if(/\d/.test(o.name)){s+=.15; why.push('Name contains numbers')}
+  if(o.recentOrders>=3){s+=.25; why.push('Several orders in a few minutes')}
+  s=Math.min(.99,s); return {score:+s.toFixed(2),reasons:why.length?why:['Nothing unusual'],held:s>=.5}}
+
+/* sample orders for the warden's desk (and the signed-in traveller's history) */
+const names=['Yasmine B.','Karim T.','Salma H.','Mehdi R.','Ines K.','Omar J.','Lina M.','Aziz B.','Nour S.','Hedi G.'];
+const SAMPLE=(()=>{const st=['arrived','arrived','shipped','shipped','wrapped','received','received','held','arrived','shipped','held','received'];
+  return st.map((status,i)=>{const r=CATALOG[(i*4+1)%CATALOG.length], r2=CATALOG[(i*3+2)%CATALOG.length], q=status==='held'&&i%2?5:1+(i%2);
+    const items=[{id:r.id,q},...(i%3===0?[{id:r2.id,q:1}]:[])], sub=items.reduce((a,x)=>a+byId(x.id).p*x.q,0), total=sub+(sub>=FREE?0:7);
+    const o={code:'FRN-'+(1020+i),name:names[i%names.length],email:status==='held'&&i>9?'wanderer@mailinator.com':'traveller'+i+'@mail.tn',postal:status==='held'&&i<9?'99XX':'10'+(10+i),
+      items,total,day:13-i,recentOrders:status==='held'&&i<9?3:0,status};
+    o.ward=readWards(o); if(status==='held'&&!o.ward.held){o.ward.score=.62;o.ward.held=true}
+    return o})})();
+const allOrders=()=>[...myOrders,...SAMPLE];
+const STATUS={received:'Received',wrapped:'Being wrapped',shipped:'On the wind',arrived:'Arrived',held:'Held by the wards',rejected:'Turned away'};
+const chip=s=>`<span class="status st-${s}">${STATUS[s]}</span>`;
+const wardHTML=w=>`<div class="ward"><div class="muted">The wards’ reading: <b>${w.held?'held for a closer look':'passed'}</b> · risk ${w.score.toFixed(2)}</div>
+  <div class="meter" role="img" aria-label="Risk ${Math.round(w.score*100)} percent"><i style="width:${Math.max(4,w.score*100)}%"></i></div>
+  <ul class="reasons">${w.reasons.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`;
+
+/* pieces */
+const corners='<div class="corner l" aria-hidden="true"></div><div class="corner r" aria-hidden="true"></div>';
+const title=(h,l)=>`<div class="ptitle"><h1>${h}</h1>${l?`<p class="lede">${l}</p>`:''}<div class="flourish" aria-hidden="true">${flourish}</div></div>`;
+const art=(r,label=true)=>`<svg viewBox="0 0 120 120" ${label?`role="img" aria-label="${esc(r.n)}"`:'aria-hidden="true"'}>${r.s}</svg>`;
+function card(r){return `<article class="relic" data-go="relic-${r.id}" tabindex="0" aria-label="${esc(r.n)}">${art(r,false)}<p class="cat">${r.c}</p><h3>${esc(r.n)}</h3><p>${esc(r.d)}</p>
+  <div class="row"><b>${dt(r.p)}</b>${r.stock?`<button type="button" data-add="${r.id}">Add to satchel</button>`:`<span class="gone">Gone with the wind</span>`}</div></article>`}
+
+/* views */
+const V={};
+V.shop=()=>{let list=CATALOG.filter(r=>(shopCat==='All'||r.c===shopCat)&&(!shopQ||(r.n+' '+r.d).toLowerCase().includes(shopQ.toLowerCase())));
+  if(shopSort==='low') list=[...list].sort((a,b)=>a.p-b.p); if(shopSort==='high') list=[...list].sort((a,b)=>b.p-a.p);
+  return `${corners}<div class="wrap">${title('The Emporium','Talismans, tonics, tomes and trinkets, each one made or found by hand.')}
+  <div class="toolbar"><div class="chips" role="group" aria-label="Kind of relic">${CATS.map(c=>`<button class="chip" data-cat="${c}" aria-pressed="${c===shopCat}">${c}</button>`).join('')}</div>
+  <div class="tools"><input type="search" id="q" placeholder="Search the shelves" value="${esc(shopQ)}" aria-label="Search the shelves">
+  <select id="sort" aria-label="Order"><option value="featured"${shopSort==='featured'?' selected':''}>As the keeper arranged them</option><option value="low"${shopSort==='low'?' selected':''}>Price, low to high</option><option value="high"${shopSort==='high'?' selected':''}>Price, high to low</option></select></div></div>
+  ${list.length?`<div class="relics">${list.map(card).join('')}</div>`:`<div class="empty"><p class="lede">Nothing on these shelves matches “${esc(shopQ)}”.</p><button class="bt" data-clear>Show every relic</button></div>`}
+  <p class="demo" style="text-align:center;margin-top:30px">Sample relics for the prototype.</p></div>`};
+
+V.relic=id=>{const r=byId(id); if(!r) return V.shop();
+  const rel=[...CATALOG.filter(x=>x.c===r.c&&x.id!==r.id),...CATALOG.filter(x=>x.c!==r.c)].slice(0,3), inBag=satchel[id]||0;
+  return `${corners}<div class="wrap"><p class="crumb"><a href="#shop">The Emporium</a> · ${r.c}</p>
+  <div class="prod"><div class="card plate">${art(r)}</div>
+  <div><p class="cat" style="font-size:17px;font-style:italic;color:var(--bronze);margin:0">${r.c}</p><h1>${esc(r.n)}</h1><div class="price">${dt(r.p)}</div>
+  <p style="font-size:19px">${esc(r.story)}</p>
+  <ul class="facts">${r.facts.map(([k,v])=>`<li><b>${k}</b><span>${esc(v)}</span></li>`).join('')}</ul>
+  ${r.stock?`<div class="buy"><div class="qty" role="group" aria-label="Quantity"><button type="button" data-q="-1" aria-label="One fewer">−</button><output id="pq">1</output><button type="button" data-q="1" aria-label="One more">+</button></div>
+    <button class="bt primary" data-addq="${r.id}">Add to satchel</button></div>
+    <p class="stock${r.stock<=3?' low':''}">${r.stock<=3?`Only ${r.stock} left on the shelf`:`${r.stock} on the shelf`}${inBag?` · ${inBag} already in your satchel`:''}</p>`
+   :`<p class="stock low" style="font-size:19px">Gone with the wind. This relic is not on the shelf right now.</p>`}
+  <p class="muted" style="font-size:16px">Wrapped by hand, sent with a note. Free carriage from ${FREE} DT.</p></div></div>
+  <div style="margin-top:clamp(50px,8vh,90px)"><div class="flourish" aria-hidden="true">${flourish}</div><h2 class="sub" style="text-align:center;margin-top:10px">Kept on the same shelf</h2>
+  <div class="relics" style="margin-top:20px">${rel.map(card).join('')}</div></div></div>`};
+
+V.satchel=()=>{const ls=bagLines(), t=totals();
+  if(!ls.length) return `${corners}<div class="wrap narrow">${title('Your satchel','')}<div class="empty"><svg viewBox="0 0 120 120" aria-hidden="true"><path d="M30 46h60l-6 56H36z" fill="#f5eedf" stroke="#9a7448" stroke-width="2"/><path d="M44 46q0-24 16-24t16 24" fill="none" stroke="#9a7448" stroke-width="2"/><path d="M60 62q8 10 0 18q-8-8 0-18z" fill="#6f7f55" opacity=".6"/></svg>
+    <p class="lede">Your satchel is empty, light as a seed.</p><a class="bt primary" href="#shop">Browse the emporium</a></div></div>`;
+  return `${corners}<div class="wrap">${title('Your satchel','Everything you have gathered so far.')}
+  <div class="two"><div class="card">${ls.map(({r,q})=>`<div class="line">${art(r,false)}<div><h3><a href="#relic-${r.id}" style="color:inherit;text-decoration:none">${esc(r.n)}</a></h3><div class="muted">${dt(r.p)} each</div>
+    <div class="acts"><div class="qty" role="group" aria-label="Quantity of ${esc(r.n)}"><button type="button" data-line="${r.id}" data-d="-1" aria-label="One fewer">−</button><output>${q}</output><button type="button" data-line="${r.id}" data-d="1" aria-label="One more"${q>=r.stock?' disabled':''}>+</button></div>
+    <button class="link" data-remove="${r.id}">Take out</button></div></div><div class="price num">${dt(r.p*q)}</div></div>`).join('')}</div>
+  <aside class="card sum"><h2 class="sub">The reckoning</h2><dl><dt>Relics</dt><dd>${dt(t.sub)}</dd><dt>Carriage</dt><dd>${t.ship?'from '+dt(t.ship):'Free'}</dd><dt class="total">Total</dt><dd class="total">${dt(t.total)}</dd></dl>
+    ${t.sub<FREE?`<p class="hint">${dt(FREE-t.sub)} more and the carriage is free.</p>`:`<p class="hint">Carriage is on the house.</p>`}
+    <a class="bt primary wide" href="#checkout">Continue to checkout</a><p style="text-align:center;margin:12px 0 0"><a href="#shop" style="color:var(--bronze)">Keep browsing</a></p></aside></div></div>`};
+
+let shipChoice='standard';
+V.checkout=()=>{const ls=bagLines(); if(!ls.length) return V.satchel(); const t=totals(shipChoice), tv=traveller||{};
+  return `${corners}<div class="wrap">${title('Checkout','')}<div class="steps"><span>Satchel</span>·<span aria-current="step">Details and carriage</span>·<span>Payment</span></div>
+  <div class="two"><form class="card" id="checkoutForm" novalidate>
+  <fieldset><legend>The traveller</legend><label class="field"><span>Full name</span><input name="name" autocomplete="name" required value="${esc(tv.name||'')}"><em class="err"></em></label>
+   <div class="row2"><label class="field"><span>Email</span><input name="email" type="email" autocomplete="email" required value="${esc(tv.email||'')}"><em class="err"></em></label>
+   <label class="field"><span>Phone</span><input name="phone" type="tel" autocomplete="tel" required><em class="err"></em></label></div></fieldset>
+  <fieldset><legend>Where to send it</legend><label class="field"><span>Address</span><input name="address" autocomplete="street-address" required><em class="err"></em></label>
+   <div class="row2"><label class="field"><span>City</span><input name="city" autocomplete="address-level2" required><em class="err"></em></label>
+   <label class="field"><span>Postal code</span><input name="postal" autocomplete="postal-code" inputmode="numeric" required><em class="err"></em></label></div></fieldset>
+  <fieldset><legend>How it travels</legend>${Object.entries(SHIP).map(([k,s])=>`<label class="opt"><input type="radio" name="ship" value="${k}"${k===shipChoice?' checked':''}><span><b>${s.n}</b><br><span class="muted">${s.d}</span></span><span class="num">${t.sub>=FREE?'Free':dt(s.p)}</span></label>`).join('')}</fieldset>
+  <fieldset><legend>Payment</legend><div class="paynote">In the finished shop, payment happens on Stripe’s own secure page, in test mode. Card details never touch this site.
+   <br><span class="demo">In this prototype no payment is taken: placing the order only shows what happens next.</span></div></fieldset>
+  <button class="bt primary wide" type="submit">Place order · ${dt(t.total)}</button></form>
+  <aside class="card sum"><h2 class="sub">In your satchel</h2>${ls.map(({r,q})=>`<div class="line" style="grid-template-columns:56px minmax(0,1fr) auto">${art(r,false).replace('<svg','<svg style="width:56px;height:56px"')}<div>${esc(r.n)}<div class="muted">× ${q}</div></div><div class="num">${dt(r.p*q)}</div></div>`).join('')}
+   <dl style="margin-top:14px"><dt>Relics</dt><dd>${dt(t.sub)}</dd><dt>Carriage</dt><dd>${t.ship?dt(t.ship):'Free'}</dd><dt class="total">Total</dt><dd class="total">${dt(t.total)}</dd></dl>
+   <p class="hint" style="margin:0">Every order is read by the old wards before it leaves the forest.</p></aside></div></div>`};
+
+V.sent=code=>{const o=myOrders.find(x=>x.code===code); if(!o) return V.account();
+  return `${corners}<div class="wrap narrow">${title(o.ward.held?'Your order waits by the gate':'Sent on the wind',o.ward.held?'The wards would like a closer look before it leaves.':'Thank you. Your relics are being wrapped.')}
+  <div class="card"><div class="queue"><div class="head"><h3>${o.code}</h3>${chip(o.status)}</div></div>
+  ${o.items.map(i=>{const r=byId(i.id);return `<div class="line" style="grid-template-columns:56px minmax(0,1fr) auto">${art(r,false).replace('<svg','<svg style="width:56px;height:56px"')}<div>${esc(r.n)}<div class="muted">× ${i.q}</div></div><div class="num">${dt(r.p*i.q)}</div></div>`}).join('')}
+  <p class="num" style="font:400 20px 'IM Fell English SC',serif;margin:14px 0 0">Total ${dt(o.total)}</p>${wardHTML(o.ward)}
+  <p class="demo">The wards here are a simplified stand-in, so you can see what they look at. The real shop uses the trained model.</p></div>
+  <p style="text-align:center;margin-top:24px"><a class="bt" href="#account">See your orders</a> <a class="bt" href="#shop">Back to the emporium</a></p></div>`};
+
+V['sign-in']=()=>`${corners}<div class="wrap narrow" style="max-width:520px">${title(authTab==='in'?'Welcome back':'Join the travellers','')}
+  <div class="tabs"><button class="chip" data-auth="in" aria-pressed="${authTab==='in'}">Sign in</button><button class="chip" data-auth="up" aria-pressed="${authTab==='up'}">Create an account</button></div>
+  <form class="card" id="authForm" novalidate>${authTab==='up'?`<label class="field"><span>Your name</span><input name="name" autocomplete="name" required><em class="err"></em></label>`:''}
+  <label class="field"><span>Email</span><input name="email" type="email" autocomplete="email" required><em class="err"></em></label>
+  <label class="field"><span>Password</span><input name="password" type="password" autocomplete="${authTab==='in'?'current-password':'new-password'}" required minlength="8"><em class="err"></em></label>
+  <button class="bt primary wide" type="submit">${authTab==='in'?'Sign in':'Create my account'}</button>
+  <div class="or">or</div><button class="bt wide" type="button" data-google>Continue with Google</button>
+  <p class="demo" style="margin:16px 0 0">Prototype: nothing is sent or stored on a server. In the finished shop, sign-in runs through NextAuth.</p></form></div>`;
+
+V.account=()=>{if(!traveller){authTab='in'; return V['sign-in']()}
+  const mine=[...myOrders,...SAMPLE.filter((_,i)=>i===0||i===2)];
+  return `${corners}<div class="wrap">${title('Your corner of the forest',`Welcome back, ${esc(traveller.name)}.`)}
+  <div class="two"><div class="card orders"><h2 class="sub">Your orders</h2>${mine.map(o=>`<details${o===mine[0]&&myOrders.length?' open':''}><summary><span><b>${o.code}</b><br><span class="muted">${o.items.reduce((a,i)=>a+i.q,0)} relic${o.items.reduce((a,i)=>a+i.q,0)>1?'s':''} · ${o.day===undefined?'today':o.day+' days ago'}</span></span>${chip(o.status)}<span class="num">${dt(o.total)}</span></summary>
+    <div class="inside">${o.items.map(i=>`<div>${esc(byId(i.id).n)} × ${i.q}</div>`).join('')}${wardHTML(o.ward)}</div></details>`).join('')}</div>
+  <aside class="card"><h2 class="sub">Traveller</h2><p style="margin:0">${esc(traveller.name)}<br><span class="muted">${esc(traveller.email)}</span></p>
+  <p class="demo">Two of these orders are samples, so the history isn’t empty.</p><button class="bt wide" data-signout>Sign out</button></aside></div></div>`};
+
+V['wardens-desk']=()=>{const os=allOrders(), held=os.filter(o=>o.status==='held'), rev=os.filter(o=>o.status!=='rejected').reduce((a,o)=>a+o.total,0);
+  const avg=os.reduce((a,o)=>a+o.ward.score,0)/os.length;
+  const days=Array.from({length:14},(_,d)=>{const day=13-d, ds=os.filter(o=>(o.day??0)===day); return {d:day,n:ds.length+((day*7)%4),h:ds.filter(o=>o.ward.held).length}});
+  const maxN=Math.max(...days.map(x=>x.n),1);
+  const tabs=[['overview','Overview'],['queue',`The wards’ queue (${held.length})`],['orders','All orders'],['relics','Relics']];
+  let body='';
+  if(deskTab==='overview') body=`<div class="kpis"><div class="card kpi"><div class="k">Takings, last 14 days</div><div class="v">${dt(rev)}</div><div class="d">${os.length} orders</div></div>
+    <div class="card kpi"><div class="k">Held by the wards</div><div class="v">${held.length}</div><div class="d">waiting for a warden</div></div>
+    <div class="card kpi"><div class="k">Average risk</div><div class="v">${avg.toFixed(2)}</div><div class="d">held from 0.50</div></div>
+    <div class="card kpi"><div class="k">Relics low on the shelf</div><div class="v">${CATALOG.filter(r=>r.stock<=3).length}</div><div class="d">3 or fewer left</div></div></div>
+    <div class="card"><h2 class="sub">Orders each day</h2><div class="bars" role="img" aria-label="Orders per day over the last 14 days">${days.map(x=>`<div><i style="height:${(x.n-x.h)/maxN*100}%"></i>${x.h?`<i class="h" style="height:${x.h/maxN*100}%"></i>`:''}<span>${x.d===0?'today':x.d+'d'}</span></div>`).join('')}</div>
+    <div class="legend"><span><i style="background:#9a7448"></i>Passed</span><span><i style="background:#b9675f"></i>Held</span></div></div>`;
+  if(deskTab==='queue') body=held.length?`<div class="queue">${held.map(o=>`<div class="card"><div class="head"><h3>${o.code} · ${esc(o.name)}</h3><span class="num">${dt(o.total)}</span></div>
+    <div class="muted">${o.items.map(i=>esc(byId(i.id).n)+' × '+i.q).join(', ')} · ${esc(o.email)} · postal code ${esc(o.postal)}</div>${wardHTML(o.ward)}
+    <div class="acts"><button class="bt primary" data-release="${o.code}">Let it pass</button><button class="bt" data-reject="${o.code}">Turn it away</button></div></div>`).join('')}</div>`
+    :`<div class="card empty"><p class="lede">The gate is quiet. No order is waiting for a warden.</p></div>`;
+  if(deskTab==='orders') body=`<div class="card scroll"><table class="ledger"><thead><tr><th>Order</th><th>Traveller</th><th class="num">Total</th><th class="num">Risk</th><th>Status</th></tr></thead><tbody>
+    ${os.map(o=>`<tr><td>${o.code}</td><td>${esc(o.name)}</td><td class="num">${dt(o.total)}</td><td class="num">${o.ward.score.toFixed(2)}</td><td><select data-status="${o.code}" aria-label="Status of ${o.code}">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}"${k===o.status?' selected':''}>${v}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>`;
+  if(deskTab==='relics') body=`<div class="card scroll"><table class="ledger"><thead><tr><th>Relic</th><th>Kind</th><th class="num">Price</th><th class="num">On the shelf</th></tr></thead><tbody>
+    ${CATALOG.map(r=>`<tr><td>${esc(r.n)}</td><td>${r.c}</td><td class="num">${dt(r.p)}</td><td class="num"><input type="number" min="0" value="${r.stock}" data-stock="${r.id}" aria-label="Stock of ${esc(r.n)}"></td></tr>`).join('')}</tbody></table></div>`;
+  return `${corners}<div class="wrap">${title('The warden’s desk','Where the keeper reads the day, and decides what the wards have held.')}
+  <div class="chips" style="justify-content:center;margin-bottom:24px" role="tablist">${tabs.map(([k,v])=>`<button class="chip" role="tab" data-desk="${k}" aria-selected="${k===deskTab}" aria-pressed="${k===deskTab}">${v}</button>`).join('')}</div>
+  ${body}<p class="demo" style="text-align:center;margin-top:20px">Admin view with sample data. In the finished shop only the keeper can open it.</p></div>`};
+
+/* router: #shop, #relic-…, #satchel, #checkout, #sent-…, #sign-in, #account, #wardens-desk; no hash is the landing */
+let view='home';
+function route(){const h=location.hash.slice(1); let name=h, arg='';
+  if(h.startsWith('relic-')){name='relic'; arg=h.slice(6)} else if(h.startsWith('sent-')){name='sent'; arg=h.slice(5)}
+  if(!h||h==='home'||!V[name]) name='home';
+  view=name; document.body.dataset.view=name==='home'?'home':'page';
+  if(name!=='home'){
+    if(mode!=='page'){$('gate').style.transition='none'; $('gate').classList.add('gone'); mode='page'; document.body.classList.remove('locked'); $('sound').classList.add('on')}
+    $('app').innerHTML=`<section class="page">${V[name](arg)}</section>`; scrollTo(0,0); $('app').focus({preventScroll:true});
+  } else {
+    if(mode==='page'&&!woken){woken=true; p=.5; setLine(1); $('garland').classList.add('on'); $('stage').classList.remove('wait')}
+    scrollTo(0,0); setTimeout(buildVines,50);
+  }
+  refreshBar();
+}
+function refreshBar(){$('count').textContent=count(); $('count').hidden=!count();
+  $('navAccount').textContent=traveller?'Your corner':'Sign in';
+  for(const a of document.querySelectorAll('.nav a')) a.toggleAttribute('aria-current',a.dataset.nav===view||(a.dataset.nav==='account'&&view==='sign-in'));
+  for(const a of document.querySelectorAll('.nav a[aria-current]')) a.setAttribute('aria-current','page');}
+addEventListener('hashchange',route);
+
+/* one set of handlers for every page */
+const go=h=>{location.hash=h};
+document.addEventListener('click',e=>{const t=e.target.closest('button,[data-go],a'); if(!t) return;
+  if(t.dataset.add){e.stopPropagation(); addToSatchel(t.dataset.add); return}
+  if(t.dataset.go&&!e.target.closest('button,a')){go(t.dataset.go); return}
+  if(t.dataset.cat){shopCat=t.dataset.cat; rerender(); return}
+  if(t.hasAttribute('data-clear')){shopQ=''; shopCat='All'; rerender(); return}
+  if(t.dataset.q){const o=$('pq'), r=byId(location.hash.slice(7)); o.value=o.textContent=Math.max(1,Math.min(r.stock,+o.textContent+ +t.dataset.q)); return}
+  if(t.dataset.addq){addToSatchel(t.dataset.addq,+$('pq').textContent); rerender(); return}
+  if(t.dataset.line){const id=t.dataset.line, r=byId(id); satchel[id]=Math.max(0,Math.min(r.stock,(satchel[id]||0)+ +t.dataset.d)); if(!satchel[id]) delete satchel[id]; saveAll(); refreshBar(); rerender(); return}
+  if(t.dataset.remove){delete satchel[t.dataset.remove]; saveAll(); refreshBar(); rerender(); return}
+  if(t.dataset.auth){authTab=t.dataset.auth; rerender(); return}
+  if(t.hasAttribute('data-google')){traveller={name:'Traveller',email:'signed in with Google (demo)'}; saveAll(); toast('Signed in (demo)'); go('account'); return}
+  if(t.hasAttribute('data-signout')){traveller=null; saveAll(); toast('Signed out'); go('shop'); return}
+  if(t.dataset.desk){deskTab=t.dataset.desk; rerender(); return}
+  if(t.dataset.release||t.dataset.reject){const o=allOrders().find(x=>x.code===(t.dataset.release||t.dataset.reject)); o.status=t.dataset.release?'received':'rejected'; saveAll();
+    toast(t.dataset.release?`${o.code} may pass`:`${o.code} was turned away`); rerender(); return}
+});
+document.addEventListener('keydown',e=>{const c=e.target.closest&&e.target.closest('[data-go]'); if(c&&(e.key==='Enter'||e.key===' ')&&e.target===c){e.preventDefault(); go(c.dataset.go)}});
+document.addEventListener('input',e=>{if(e.target.id==='q'){shopQ=e.target.value; const pos=e.target.selectionStart; rerender(); const q=$('q'); q.focus(); q.setSelectionRange(pos,pos)}});
+document.addEventListener('change',e=>{const t=e.target;
+  if(t.id==='sort'){shopSort=t.value; rerender()}
+  if(t.name==='ship'){shipChoice=t.value; const f=new FormData($('checkoutForm')); rerender(); for(const [k,v] of f) {const i=document.querySelector(`#checkoutForm [name="${k}"]`); if(i&&i.type!=='radio') i.value=v}}
+  if(t.dataset.status){allOrders().find(o=>o.code===t.dataset.status).status=t.value; saveAll(); toast('Status updated')}
+  if(t.dataset.stock){byId(t.dataset.stock).stock=Math.max(0,+t.value||0); toast('Shelf updated')}
+});
+function rerender(){if(view!=='home'){const y=scrollY; const h=location.hash.slice(1); const arg=h.startsWith('relic-')?h.slice(6):h.startsWith('sent-')?h.slice(5):''; $('app').innerHTML=`<section class="page">${V[view](arg)}</section>`; scrollTo(0,y)}}
+
+/* forms: checked here, nothing is sent */
+function check(form,rules){let ok=true; for(const [name,test,msg] of rules){const i=form.elements[name], err=i.closest('.field').querySelector('.err'), bad=!test(i.value.trim());
+  err.textContent=bad?msg:''; i.setAttribute('aria-invalid',bad); if(bad&&ok){i.focus(); ok=false}} return ok}
+document.addEventListener('submit',e=>{const f=e.target; e.preventDefault();
+  if(f.id==='checkoutForm'){
+    if(!check(f,[['name',v=>v.length>1,'Your name, please'],['email',v=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v),'An email we can write to'],['phone',v=>/^[+\d][\d\s]{6,}$/.test(v),'A phone number for the courier'],
+      ['address',v=>v.length>4,'Where should it go?'],['city',v=>v.length>1,'Which city?'],['postal',v=>v.length>2,'A postal code']])) return;
+    const d=Object.fromEntries(new FormData(f)), t=totals(shipChoice), recent=myOrders.filter(o=>Date.now()-o.at<5*60e3).length;
+    const o={code:'FRN-'+(1040+myOrders.length),name:d.name.trim(),email:d.email.trim(),postal:d.postal.trim(),items:bagLines().map(l=>({id:l.r.id,q:l.q})),total:t.total,at:Date.now(),recentOrders:recent};
+    o.ward=readWards(o); o.status=o.ward.held?'held':'received';
+    if(!o.ward.held) o.items.forEach(i=>{byId(i.id).stock=Math.max(0,byId(i.id).stock-i.q)});
+    myOrders.unshift(o); satchel={}; if(!traveller) traveller={name:o.name,email:o.email}; saveAll(); go('sent-'+o.code); return}
+  if(f.id==='authForm'){
+    const rules=[['email',v=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v),'An email address, please'],['password',v=>v.length>=8,'At least 8 characters']];
+    if(authTab==='up') rules.unshift(['name',v=>v.length>1,'What should we call you?']);
+    if(!check(f,rules)) return;
+    const em=f.elements.email.value.trim(); traveller={name:authTab==='up'?f.elements.name.value.trim():em.split('@')[0].replace(/^\w/,c=>c.toUpperCase()),email:em};
+    saveAll(); toast(authTab==='up'?'Welcome to Friern':'Welcome back'); go('account')}
+});
+
+/* the landing's relics come from the same catalogue */
+$('relics').innerHTML=CATALOG.slice(0,3).map(card).join('');
+
+layout(); setLine(0); route(); requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
